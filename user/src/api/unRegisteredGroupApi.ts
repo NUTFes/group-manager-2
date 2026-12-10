@@ -1,4 +1,8 @@
-import { useApiMutations, useAuthenticatedGet } from '@/hooks/useApi';
+import {
+  useAuthenticatedDeleteWithId,
+  useAuthenticatedGet,
+  useAuthenticatedPost,
+} from '@/hooks/useApi';
 
 export type UnregisteredGroupData = {
   group_id: number;
@@ -58,7 +62,8 @@ export const useGetUnregisteredGroup = (
  * 未登録テーブルデータを操作するフック
  */
 export const useMutateUnregisteredGroup = (orderType: number) => {
-  const { post, remove } = useApiMutations();
+  const { trigger: post } = useAuthenticatedPost(API_ENDPOINT);
+  const { trigger: remove } = useAuthenticatedDeleteWithId(API_ENDPOINT)();
 
   /**
    * 未登録テーブルを登録する
@@ -69,7 +74,7 @@ export const useMutateUnregisteredGroup = (orderType: number) => {
         group_id: groupId,
         order_type: orderType,
       };
-      await post(API_ENDPOINT, requestData);
+      await post({ body: requestData });
       return { success: true };
     } catch (error) {
       return { success: false, error };
@@ -87,18 +92,12 @@ export const useMutateUnregisteredGroup = (orderType: number) => {
     }
 
     try {
-      const result = await remove(`${API_ENDPOINT}/${unregisteredData.id}`);
-      if (result.success) {
-        return { success: true };
-      }
-      return {
-        success: false,
-        error: `削除に失敗しました: ${result.error.message}`,
-      };
+      await remove(unregisteredData.id);
+      return { success: true };
     } catch (error) {
       return {
         success: false,
-        error: `通信エラー: ${error instanceof Error ? error.message : '不明なエラー'}`,
+        error: `削除に失敗しました: ${error instanceof Error ? error.message : '不明なエラー'}`,
       };
     }
   };
