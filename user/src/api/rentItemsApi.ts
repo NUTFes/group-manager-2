@@ -2,13 +2,14 @@
 import { localizeName } from '@/utils/localizeName';
 import { useSession } from 'next-auth/react';
 import { useTranslation } from 'next-i18next';
+import { useAuthenticatedGet } from '@/hooks/useApi';
 import {
-  useAuthenticatedDeleteWithId,
-  useAuthenticatedGet,
-  useAuthenticatedPatchWithId,
-  useAuthenticatedPost,
-} from '@/hooks/useApi';
-import { ApiError, authenticatedGetFetcher } from './api';
+  ApiError,
+  authenticatedDeleteFetcher,
+  authenticatedGetFetcher,
+  authenticatedPatchFetcher,
+  authenticatedPostFetcher,
+} from './api';
 
 // APIエンドポイント
 const API_ENDPOINTS = {
@@ -137,31 +138,30 @@ export const useRentalOrdersByGroupId = (groupId: number) => {
   };
 };
 
-// 同じ trigger を同時に呼ぶと、先に始めた呼び出しの失敗が SWR に握りつぶされるため、
-// 1件ずつ順に送る。途中で失敗しても残りは送り、最初のエラーを投げる
-const runSequentially = async (requests: Array<() => Promise<unknown>>) => {
-  let firstError: unknown;
-  let hasError = false;
-  for (const send of requests) {
-    try {
-      await send();
-    } catch (error) {
-      if (!hasError) firstError = error;
-      hasError = true;
-    }
-  }
-  if (hasError) throw firstError;
+// 物品申請・未登録グループは複数件を同時に送る。SWR の trigger は同時に呼ぶと
+// 先に始めた呼び出しの失敗を握りつぶすため、フックを通さず Fetcher を直接呼ぶ
+const useAuthenticatedRequests = () => {
+  const { data: session } = useSession();
+  const requireSession = () => {
+    if (!session) throw new Error('User is not authenticated');
+    return session;
+  };
+
+  return {
+    get: <T>(url: string) =>
+      authenticatedGetFetcher<T>([url, requireSession()]),
+    post: (url: string, body: unknown) =>
+      authenticatedPostFetcher([url, requireSession()], { arg: { body } }),
+    patch: (url: string, body: unknown) =>
+      authenticatedPatchFetcher([url, requireSession()], { arg: { body } }),
+    remove: (url: string) =>
+      authenticatedDeleteFetcher([url, requireSession()]),
+  };
 };
 
 // 物品申請の操作用フック
 export const useMutateRentalOrders = () => {
-  const { trigger: post } = useAuthenticatedPost(API_ENDPOINTS.RENTAL_ORDERS);
-  const { trigger: patch } = useAuthenticatedPatchWithId(
-    API_ENDPOINTS.RENTAL_ORDERS
-  )();
-  const { trigger: remove } = useAuthenticatedDeleteWithId(
-    API_ENDPOINTS.RENTAL_ORDERS
-  )();
+  const { post, patch, remove } = useAuthenticatedRequests();
 
   // 物品申請データを送信
   const submitRentalOrders = async (
@@ -169,31 +169,49 @@ export const useMutateRentalOrders = () => {
     existingItems: RentalOrder[] = []
   ) => {
     try {
-      const requests: Array<() => Promise<unknown>> = [];
+      const promises = [];
 
       // 既存データと新データの長さを比較
       const minLength = Math.min(items.length, existingItems.length);
 
       // 更新：既存データの数だけ更新を実行
       for (let i = 0; i < minLength; i++) {
-        requests.push(() => patch({ id: existingItems[i].id, body: items[i] }));
+        promises.push(
+          patch(
+            `${API_ENDPOINTS.RENTAL_ORDERS}/${existingItems[i].id}`,
+            items[i]
+          )
+        );
       }
 
       // 追加：新データが多い場合、残りを新規作成
       if (items.length > existingItems.length) {
         for (let i = existingItems.length; i < items.length; i++) {
-          requests.push(() => post({ body: items[i] }));
+          promises.push(post(API_ENDPOINTS.RENTAL_ORDERS, items[i]));
         }
       }
 
       // 削除：既存データが多い場合、余分なものを削除
       if (existingItems.length > items.length) {
         for (let i = items.length; i < existingItems.length; i++) {
-          requests.push(() => remove(existingItems[i].id));
+          promises.push(
+            remove(`${API_ENDPOINTS.RENTAL_ORDERS}/${existingItems[i].id}`)
+          );
         }
       }
 
-      await runSequentially(requests);
+      // 💡 Promise.all から Promise.allSettled に変更（全員の結果を安全に待つ）
+      const results = await Promise.allSettled(promises);
+
+      // いずれかのリクエストでエラー（rejected）が発生しているか確認
+      const rejectedResult = results.find((r) => r.status === 'rejected') as
+        | PromiseRejectedResult
+        | undefined;
+
+      if (rejectedResult) {
+        // 失敗したエラーを throw して、安全に下の catch ブロックへ流す
+        throw rejectedResult.reason;
+      }
 
       return { success: true };
     } catch (error) {
@@ -205,7 +223,19 @@ export const useMutateRentalOrders = () => {
   // 物品申請を削除
   const deleteRentalOrders = async (itemIds: number[]) => {
     try {
-      await runSequentially(itemIds.map((id) => () => remove(id)));
+      const promises = itemIds.map((id) =>
+        remove(`${API_ENDPOINTS.RENTAL_ORDERS}/${id}`)
+      );
+
+      // 💡 削除側も同様に、複数同時エラーでクラッシュしないよう allSettled に変更
+      const results = await Promise.allSettled(promises);
+      const rejectedResult = results.find((r) => r.status === 'rejected') as
+        | PromiseRejectedResult
+        | undefined;
+
+      if (rejectedResult) {
+        throw rejectedResult.reason;
+      }
 
       return { success: true };
     } catch (error) {
@@ -224,13 +254,7 @@ const unRegisteredGroupEndpoint = (groupId: number, orderType: number) =>
   `${API_ENDPOINTS.UN_REGISTERED_GROUPS_GROUP}?group_id=${groupId}&order_type=${orderType}`;
 
 export const useRegisterUnRegisteredGroup = () => {
-  const { data: session } = useSession();
-  const { trigger: post } = useAuthenticatedPost(
-    API_ENDPOINTS.UN_REGISTERED_GROUPS
-  );
-  const { trigger: remove } = useAuthenticatedDeleteWithId(
-    API_ENDPOINTS.UN_REGISTERED_GROUPS
-  )();
+  const { get, post, remove } = useAuthenticatedRequests();
 
   // 未登録グループを登録
   const registerUnRegisteredGroup = async (data: {
@@ -245,7 +269,10 @@ export const useRegisterUnRegisteredGroup = () => {
         },
       };
 
-      const result = await post({ body: requestData });
+      const result = await post(
+        API_ENDPOINTS.UN_REGISTERED_GROUPS,
+        requestData
+      );
 
       return { success: true, data: result };
     } catch (error) {
@@ -261,11 +288,9 @@ export const useRegisterUnRegisteredGroup = () => {
   // 未登録グループを取得
   const getUnRegisteredGroup = async (groupId: number, orderType: number) => {
     try {
-      if (!session) throw new Error('User is not authenticated');
-
-      const result = await authenticatedGetFetcher<
-        ApiResponse<UnRegisteredGroupResponse[]>
-      >([unRegisteredGroupEndpoint(groupId, orderType), session]);
+      const result = await get<ApiResponse<UnRegisteredGroupResponse[]>>(
+        unRegisteredGroupEndpoint(groupId, orderType)
+      );
 
       return {
         success: true,
@@ -305,9 +330,9 @@ export const useRegisterUnRegisteredGroup = () => {
       }
 
       // 削除処理
-      await runSequentially(
-        getResult.data.map(
-          (item: UnRegisteredGroupResponse) => () => remove(item.id)
+      await Promise.all(
+        getResult.data.map((item: UnRegisteredGroupResponse) =>
+          remove(`${API_ENDPOINTS.UN_REGISTERED_GROUPS}/${item.id}`)
         )
       );
 

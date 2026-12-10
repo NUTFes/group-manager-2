@@ -1,9 +1,7 @@
+import { useSession } from 'next-auth/react';
 import { addMinutes } from '@/components/Applications/Stage/hooks/useStageForm';
-import {
-  useAuthenticatedGet,
-  useAuthenticatedPost,
-  useAuthenticatedPutWithId,
-} from '@/hooks/useApi';
+import { useAuthenticatedGet } from '@/hooks/useApi';
+import { authenticatedPostFetcher, authenticatedPutFetcher } from './api';
 
 export type FesDate = {
   id: number;
@@ -121,10 +119,9 @@ export const useGetStageOrders = (groupId: number | null) => {
 
 // ステージ申請送信用フック
 export const useMutateStageOrders = () => {
-  const { trigger: post } = useAuthenticatedPost(API_ENDPOINTS.STAGE_ORDERS);
-  const { trigger: put } = useAuthenticatedPutWithId(
-    API_ENDPOINTS.STAGE_ORDERS
-  )();
+  // 晴れ・雨の2件を同時に送る。SWR の trigger は同時に呼ぶと先に始めた呼び出しの
+  // 失敗を握りつぶすため、フックを通さず Fetcher を直接呼ぶ
+  const { data: session } = useSession();
 
   const submitStageOrder = async (
     sunnyOrderData: StageOrderData,
@@ -133,6 +130,8 @@ export const useMutateStageOrders = () => {
     existingRainyOrder?: StageOrderResponse
   ) => {
     try {
+      if (!session) throw new Error('User is not authenticated');
+
       const formatOrderData = (data: StageOrderData): StageOrderData => ({
         ...data,
         use_time_interval: addMinutes(data.use_time_interval),
@@ -148,12 +147,18 @@ export const useMutateStageOrders = () => {
         existingOrder?: StageOrderResponse
       ) =>
         existingOrder
-          ? put({ id: existingOrder.id, body: data })
-          : post({ body: data });
+          ? authenticatedPutFetcher(
+              [`${API_ENDPOINTS.STAGE_ORDERS}/${existingOrder.id}`, session],
+              { arg: { body: data } }
+            )
+          : authenticatedPostFetcher([API_ENDPOINTS.STAGE_ORDERS, session], {
+              arg: { body: data },
+            });
 
-      // 同じ trigger を同時に呼ぶと、先に始めた呼び出しの失敗が SWR に握りつぶされるため順に送る
-      await sendOrder(formattedSunnyData, existingSunnyOrder);
-      await sendOrder(formattedRainyData, existingRainyOrder);
+      await Promise.all([
+        sendOrder(formattedSunnyData, existingSunnyOrder),
+        sendOrder(formattedRainyData, existingRainyOrder),
+      ]);
       return { success: true };
     } catch (error) {
       console.error('ステージ申請エラー:', error);

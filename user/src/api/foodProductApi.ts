@@ -1,6 +1,6 @@
-import { ApiResponse } from '@/api/api';
+import { ApiResponse, authenticatedDeleteFetcher } from '@/api/api';
+import { useSession } from 'next-auth/react';
 import {
-  useAuthenticatedDeleteWithId,
   useAuthenticatedGet,
   useAuthenticatedPatch,
   useAuthenticatedPost,
@@ -63,7 +63,17 @@ export const useUpsertFoodProducts = () => {
 
 /**
  * 単一削除用hook
+ * 削除は続けて押されて同時に走ることがある。SWR の trigger は同時に呼ぶと
+ * 先に始めた呼び出しの失敗を握りつぶすため、フックを通さず Fetcher を直接呼ぶ
  */
 export const useDeleteFoodProduct = () => {
-  return useAuthenticatedDeleteWithId(API_ENDPOINTS.FOOD_PRODUCTS);
+  const { data: session } = useSession();
+
+  return async (id: number) => {
+    if (!session) throw new Error('User is not authenticated');
+    return authenticatedDeleteFetcher([
+      `${API_ENDPOINTS.FOOD_PRODUCTS}/${id}`,
+      session,
+    ]);
+  };
 };

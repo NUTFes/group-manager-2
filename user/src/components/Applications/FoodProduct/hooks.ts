@@ -40,7 +40,7 @@ export const useFoodProductHooks = (
   } = useGetFoodProducts(groupId || 0);
 
   const { trigger: upsertFoodProducts, isMutating } = useUpsertFoodProducts();
-  const { trigger: remove } = useDeleteFoodProduct()();
+  const remove = useDeleteFoodProduct();
 
   const foodProducts: RegisteredProduct[] | null =
     apiFoodProducts?.length > 0
