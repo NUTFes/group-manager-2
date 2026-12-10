@@ -1,5 +1,7 @@
+import { useSession } from 'next-auth/react';
 import { addMinutes } from '@/components/Applications/Stage/hooks/useStageForm';
-import { useApiMutations, useAuthenticatedGet } from '@/hooks/useApi';
+import { useAuthenticatedGet } from '@/hooks/useApi';
+import { authenticatedPostFetcher, authenticatedPutFetcher } from './api';
 
 export type FesDate = {
   id: number;
@@ -117,7 +119,9 @@ export const useGetStageOrders = (groupId: number | null) => {
 
 // ステージ申請送信用フック
 export const useMutateStageOrders = () => {
-  const { post, put } = useApiMutations();
+  // 晴れ・雨の2件を同時に送る。SWR の trigger は同時に呼ぶと先に始めた呼び出しの
+  // 失敗を握りつぶすため、フックを通さず Fetcher を直接呼ぶ
+  const { data: session } = useSession();
 
   const submitStageOrder = async (
     sunnyOrderData: StageOrderData,
@@ -126,7 +130,7 @@ export const useMutateStageOrders = () => {
     existingRainyOrder?: StageOrderResponse
   ) => {
     try {
-      const promises = [];
+      if (!session) throw new Error('User is not authenticated');
 
       const formatOrderData = (data: StageOrderData): StageOrderData => ({
         ...data,
@@ -138,29 +142,23 @@ export const useMutateStageOrders = () => {
       const formattedSunnyData = formatOrderData(sunnyOrderData);
       const formattedRainyData = formatOrderData(rainyOrderData);
 
-      if (existingSunnyOrder) {
-        promises.push(
-          put(
-            `${API_ENDPOINTS.STAGE_ORDERS}/${existingSunnyOrder.id}`,
-            formattedSunnyData
-          )
-        );
-      } else {
-        promises.push(post(API_ENDPOINTS.STAGE_ORDERS, formattedSunnyData));
-      }
+      const sendOrder = (
+        data: StageOrderData,
+        existingOrder?: StageOrderResponse
+      ) =>
+        existingOrder
+          ? authenticatedPutFetcher(
+              [`${API_ENDPOINTS.STAGE_ORDERS}/${existingOrder.id}`, session],
+              { arg: { body: data } }
+            )
+          : authenticatedPostFetcher([API_ENDPOINTS.STAGE_ORDERS, session], {
+              arg: { body: data },
+            });
 
-      if (existingRainyOrder) {
-        promises.push(
-          put(
-            `${API_ENDPOINTS.STAGE_ORDERS}/${existingRainyOrder.id}`,
-            formattedRainyData
-          )
-        );
-      } else {
-        promises.push(post(API_ENDPOINTS.STAGE_ORDERS, formattedRainyData));
-      }
-
-      await Promise.all(promises);
+      await Promise.all([
+        sendOrder(formattedSunnyData, existingSunnyOrder),
+        sendOrder(formattedRainyData, existingRainyOrder),
+      ]);
       return { success: true };
     } catch (error) {
       console.error('ステージ申請エラー:', error);

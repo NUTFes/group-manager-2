@@ -19,6 +19,7 @@ import { useTranslation } from 'next-i18next';
 import { useForm } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import { viceRepresentativeLabels } from '@/components/Applications/label';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
 import { ViceRepresentativeForm, viceRepresentativeSchema } from './schema';
 
 export const useViceRepresentativeFormHook = (
@@ -91,42 +92,49 @@ export const useViceRepresentativeFormHook = (
 
   const values = watch();
 
+  // 送信の二度押しを防ぐ
+  const { isSubmitting, guard } = useSubmitGuard();
+
   const onSubmit = (onSuccess: () => void) =>
-    handleSubmit(async (data) => {
-      try {
-        // 一人での参加の場合
-        if (isIndividual) {
-          // 未登録データが存在しなければ、未登録グループの登録処理を実行
-          if (unregisteredData === null) {
-            await registerUnregisteredGroup(data.groupId);
-          }
-          // 副代表の削除処理を実行と未登録データのキャッシュ更新
-          await deleteViceRep();
-          await mutateUnregisteredGroup();
-        } else {
-          // 二人以上の場合
-          // 既存の未登録グループを削除する処理とキャッシュの更新を実行
-          await deleteUnregisteredGroup(unregisteredData);
-          await mutateUnregisteredGroup();
-          // 副代表が存在する場合の分岐
-          if (viceRepresentative) {
-            await update({ query: data });
-            await mutatedViceRepresentative();
+    handleSubmit(
+      guard(async (data: ViceRepresentativeForm) => {
+        try {
+          // 一人での参加の場合
+          if (isIndividual) {
+            // 未登録データが存在しなければ、未登録グループの登録処理を実行
+            if (unregisteredData === null) {
+              await registerUnregisteredGroup(data.groupId);
+            }
+            // 副代表の削除処理を実行と未登録データのキャッシュ更新
+            await deleteViceRep({});
+            await mutateUnregisteredGroup();
           } else {
-            // 副代表が存在しない場合、未登録グループの新規作成処理を実行し、副代表・登録済みのキャッシュを更新
-            await create({ query: data });
-            await mutatedViceRepresentative();
-            await mutateCheckAllRegistered();
+            // 二人以上の場合
+            // 既存の未登録グループを削除する処理とキャッシュの更新を実行
+            await deleteUnregisteredGroup(unregisteredData);
+            await mutateUnregisteredGroup();
+            // 副代表が存在する場合の分岐
+            if (viceRepresentative) {
+              await update({ query: data });
+              await mutatedViceRepresentative();
+            } else {
+              // 副代表が存在しない場合、未登録グループの新規作成処理を実行し、副代表・登録済みのキャッシュを更新
+              await create({ query: data });
+              await mutatedViceRepresentative();
+              await mutateCheckAllRegistered();
+            }
           }
+          toast.success(
+            t('applications.viceRepresentative.messages.submitSuccess')
+          );
+          onSuccess();
+        } catch {
+          toast.error(
+            t('applications.viceRepresentative.messages.submitFailed')
+          );
         }
-        toast.success(
-          t('applications.viceRepresentative.messages.submitSuccess')
-        );
-        onSuccess();
-      } catch {
-        toast.error(t('applications.viceRepresentative.messages.submitFailed'));
-      }
-    });
+      })
+    );
 
   return {
     setValue,
@@ -135,6 +143,7 @@ export const useViceRepresentativeFormHook = (
     reset,
     watch,
     onSubmit,
+    isSubmitting,
     isIndividual,
     setIsIndividualById,
     values,

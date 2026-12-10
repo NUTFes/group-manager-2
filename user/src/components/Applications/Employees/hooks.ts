@@ -32,12 +32,13 @@ import {
 import { NEED_APPLICATION } from '@/utils/constants';
 import { useTranslation } from 'next-i18next';
 import { toast } from 'react-toastify';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
 import {
   useEmployeesForm,
   useEmployeesFormHandlers,
   useEmployeesFormState,
 } from './EmployeesFrom/hooks';
-import { EmployeeFormItem } from './schema';
+import { EmployeeFormItem, EmployeesForm } from './schema';
 
 /**
  * 従業員API操作の基本機能を提供するhook
@@ -482,7 +483,10 @@ export const useEmployeesApplicationHooks = (
   /**
    * 「代表・副代表のみで活動」選択時の登録処理
    */
-  const handleNoApplicationClick = async () => {
+  // 送信の二度押しを防ぐ（「いいえ」の登録とフォーム送信で共有）
+  const { isSubmitting, guard } = useSubmitGuard();
+
+  const handleNoApplicationClick = guard(async () => {
     try {
       await employeesBusinessHooks.handleNoApplicationSubmit();
       await unregisteredGroupHooks.handleRegisterUnregisteredGroup();
@@ -492,33 +496,35 @@ export const useEmployeesApplicationHooks = (
     } catch {
       // エラーハンドリングはhook内で処理済み
     }
-  };
+  });
 
   /**
    * フォーム送信時の処理
    */
-  const handleSubmit = form.handleSubmit(async (data) => {
-    try {
-      if (data.needApplication === NEED_APPLICATION.YES && data.employees) {
-        // 従業員申請ありの場合
-        await unregisteredGroupHooks.handleDeleteUnregisteredGroup();
-        await employeesBusinessHooks.handleEmployeeApplicationSubmit({
-          needApplication: data.needApplication,
-          employees: data.employees,
-        });
-      } else if (data.needApplication === NEED_APPLICATION.NO) {
-        // 従業員申請なしの場合
-        await employeesBusinessHooks.handleNoApplicationSubmit();
-        await unregisteredGroupHooks.handleRegisterUnregisteredGroup();
-      }
+  const handleSubmit = form.handleSubmit(
+    guard(async (data: EmployeesForm) => {
+      try {
+        if (data.needApplication === NEED_APPLICATION.YES && data.employees) {
+          // 従業員申請ありの場合
+          await unregisteredGroupHooks.handleDeleteUnregisteredGroup();
+          await employeesBusinessHooks.handleEmployeeApplicationSubmit({
+            needApplication: data.needApplication,
+            employees: data.employees,
+          });
+        } else if (data.needApplication === NEED_APPLICATION.NO) {
+          // 従業員申請なしの場合
+          await employeesBusinessHooks.handleNoApplicationSubmit();
+          await unregisteredGroupHooks.handleRegisterUnregisteredGroup();
+        }
 
-      // 再提出完了時
-      if (!(await updateStatusToUnapproved())) return;
-      setEditing(false);
-    } catch {
-      // エラーハンドリングはhook内で処理済み
-    }
-  });
+        // 再提出完了時
+        if (!(await updateStatusToUnapproved())) return;
+        setEditing(false);
+      } catch {
+        // エラーハンドリングはhook内で処理済み
+      }
+    })
+  );
 
   // ===============================
   // 表示状態の判定ロジック
@@ -610,6 +616,7 @@ export const useEmployeesApplicationHooks = (
     handleEditClick,
     handleNoApplicationClick,
     handleSubmit,
+    isSubmitting,
     updateStatus,
 
     // UI用プロパティ

@@ -11,6 +11,7 @@ import {
 import { useTranslation } from 'next-i18next';
 import { toast } from 'react-toastify';
 import { mutate } from 'swr';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
 import { PowerApplicationFormData } from '../schema';
 import { Device, PowerApplicationOption } from '../types';
 import { usePowerForm } from './usePowerForm';
@@ -28,6 +29,8 @@ export const usePowerApplication = (
   status?: HealthCenterSubmissionStatus
 ) => {
   void status;
+  // 送信の二度押しを防ぐ
+  const { isSubmitting, guard } = useSubmitGuard();
 
   const { t } = useTranslation('common');
   // 電力申請のステート管理
@@ -149,7 +152,7 @@ export const usePowerApplication = (
   };
 
   // 申請しないを選択した場合の処理
-  const handleApplyNegative = async () => {
+  const handleApplyNegative = guard(async () => {
     try {
       const result = await submitPowerOrders([], groupId, false);
       if (!result.success) {
@@ -172,10 +175,10 @@ export const usePowerApplication = (
       });
       toast.error(message);
     }
-  };
+  });
 
   // フォーム送信の処理
-  const handleFormSubmit = async (data: PowerApplicationFormData) => {
+  const handleFormSubmit = guard(async (data: PowerApplicationFormData) => {
     updateState({ submitError: null });
 
     if (!groupId) {
@@ -214,7 +217,7 @@ export const usePowerApplication = (
       });
       toast.error(message);
     }
-  };
+  });
 
   // デバイス削除の処理
   const handleDeleteDevice = (deviceId: number) => {
@@ -315,6 +318,7 @@ export const usePowerApplication = (
     powerForm,
 
     // アクション
+    isSubmitting,
     handleFormSubmit,
     handleApplyNegative,
     handleDeleteDevice,

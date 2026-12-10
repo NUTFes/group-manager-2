@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   FoodProductResponse,
+  useDeleteFoodProduct,
   useGetFoodProducts,
   useUpsertFoodProducts,
 } from '@/api/foodProductApi';
@@ -17,11 +18,6 @@ import {
   RegisteredProduct,
 } from '@/components/Applications/FoodProduct/FoodProductForm/schema';
 import { FormItem } from '@/components/FormList/type';
-import { useApiMutations } from '@/hooks/useApi';
-
-const API_ENDPOINTS = {
-  FOOD_PRODUCTS: '/food_products',
-} as const;
 
 export const useFoodProductHooks = (
   groupId: number,
@@ -44,7 +40,7 @@ export const useFoodProductHooks = (
   } = useGetFoodProducts(groupId || 0);
 
   const { trigger: upsertFoodProducts, isMutating } = useUpsertFoodProducts();
-  const { remove } = useApiMutations();
+  const remove = useDeleteFoodProduct();
 
   const foodProducts: RegisteredProduct[] | null =
     apiFoodProducts?.length > 0
@@ -110,8 +106,7 @@ export const useFoodProductHooks = (
 
       for (const deleteId of toDeleteIds) {
         try {
-          const deleteEndpoint = `${API_ENDPOINTS.FOOD_PRODUCTS}/${deleteId}`;
-          await remove(deleteEndpoint);
+          await remove(deleteId);
         } catch (deleteError) {
           console.error(`Failed to delete product ${deleteId}:`, deleteError);
         }
@@ -281,22 +276,7 @@ export const useFoodProductHooks = (
         throw new Error(`削除対象の販売品が見つかりません。ID: ${id}`);
       }
 
-      const productId = parseInt(id);
-      const deleteEndpoint = `${API_ENDPOINTS.FOOD_PRODUCTS}/${productId}`;
-
-      const result = await remove(deleteEndpoint);
-
-      if (
-        result &&
-        typeof result === 'object' &&
-        'success' in result &&
-        !result.success
-      ) {
-        throw new Error(
-          result.error?.message ||
-            t('applications.foodProduct.messages.deleteFailed')
-        );
-      }
+      await remove(parseInt(id));
 
       await mutateFoodProducts();
       await mutate(

@@ -1,8 +1,15 @@
 // src/api/rentItemsApi.ts
 import { localizeName } from '@/utils/localizeName';
+import { useSession } from 'next-auth/react';
 import { useTranslation } from 'next-i18next';
-import { useApiMutations, useAuthenticatedGet } from '@/hooks/useApi';
-import { buildAuthHeaders, legacyPatchFetcher, legacyPostFetcher } from './api';
+import { useAuthenticatedGet } from '@/hooks/useApi';
+import {
+  ApiError,
+  authenticatedDeleteFetcher,
+  authenticatedGetFetcher,
+  authenticatedPatchFetcher,
+  authenticatedPostFetcher,
+} from './api';
 
 // APIエンドポイント
 const API_ENDPOINTS = {
@@ -131,9 +138,31 @@ export const useRentalOrdersByGroupId = (groupId: number) => {
   };
 };
 
+// 物品申請・未登録グループは複数件を同時に送る。SWR の trigger は同時に呼ぶと
+// 先に始めた呼び出しの失敗を握りつぶすため、フックを通さず Fetcher を直接呼ぶ
+const useAuthenticatedRequests = () => {
+  const { data: session } = useSession();
+  const requireSession = () => {
+    if (!session) throw new Error('User is not authenticated');
+    return session;
+  };
+
+  return {
+    get: <T>(url: string) =>
+      authenticatedGetFetcher<T>([url, requireSession()]),
+    post: (url: string, body: unknown) =>
+      authenticatedPostFetcher([url, requireSession()], { arg: { body } }),
+    patch: (url: string, body: unknown) =>
+      authenticatedPatchFetcher([url, requireSession()], { arg: { body } }),
+    remove: (url: string) =>
+      authenticatedDeleteFetcher([url, requireSession()]),
+  };
+};
+
 // 物品申請の操作用フック
 export const useMutateRentalOrders = () => {
-  const { remove } = useApiMutations();
+  const { post, patch, remove } = useAuthenticatedRequests();
+
   // 物品申請データを送信
   const submitRentalOrders = async (
     items: Array<{ group_id: number; rental_item_id: number; num: number }>,
@@ -148,11 +177,9 @@ export const useMutateRentalOrders = () => {
       // 更新：既存データの数だけ更新を実行
       for (let i = 0; i < minLength; i++) {
         promises.push(
-          legacyPatchFetcher(
+          patch(
             `${API_ENDPOINTS.RENTAL_ORDERS}/${existingItems[i].id}`,
-            {
-              arg: { body: items[i] },
-            }
+            items[i]
           )
         );
       }
@@ -160,11 +187,7 @@ export const useMutateRentalOrders = () => {
       // 追加：新データが多い場合、残りを新規作成
       if (items.length > existingItems.length) {
         for (let i = existingItems.length; i < items.length; i++) {
-          promises.push(
-            legacyPostFetcher(API_ENDPOINTS.RENTAL_ORDERS, {
-              arg: { body: items[i] },
-            })
-          );
+          promises.push(post(API_ENDPOINTS.RENTAL_ORDERS, items[i]));
         }
       }
 
@@ -227,14 +250,18 @@ export const useMutateRentalOrders = () => {
   };
 };
 
+const unRegisteredGroupEndpoint = (groupId: number, orderType: number) =>
+  `${API_ENDPOINTS.UN_REGISTERED_GROUPS_GROUP}?group_id=${groupId}&order_type=${orderType}`;
+
 export const useRegisterUnRegisteredGroup = () => {
+  const { get, post, remove } = useAuthenticatedRequests();
+
   // 未登録グループを登録
   const registerUnRegisteredGroup = async (data: {
     group_id: number;
     order_type: number;
   }) => {
     try {
-      // 修正: 単純なオブジェクトとして送信
       const requestData = {
         un_registered_group: {
           group_id: data.group_id,
@@ -242,35 +269,10 @@ export const useRegisterUnRegisteredGroup = () => {
         },
       };
 
-      // fetchを使用して送信
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}${API_ENDPOINTS.UN_REGISTERED_GROUPS}`,
-        {
-          method: 'POST',
-          headers: await buildAuthHeaders(),
-          body: JSON.stringify(requestData),
-        }
+      const result = await post(
+        API_ENDPOINTS.UN_REGISTERED_GROUPS,
+        requestData
       );
-
-      if (!response.ok) {
-        // エラーレスポンスの詳細を取得
-        let errorDetail: string;
-        try {
-          const errorJson = await response.json();
-          errorDetail = JSON.stringify(errorJson);
-        } catch {
-          errorDetail = await response.text();
-        }
-
-        console.error('APIエラーレスポンス:', errorDetail);
-        return {
-          success: false,
-          error: `APIエラー: ${response.status}`,
-          details: errorDetail,
-        };
-      }
-
-      const result = await response.json();
 
       return { success: true, data: result };
     } catch (error) {
@@ -286,27 +288,9 @@ export const useRegisterUnRegisteredGroup = () => {
   // 未登録グループを取得
   const getUnRegisteredGroup = async (groupId: number, orderType: number) => {
     try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}${API_ENDPOINTS.UN_REGISTERED_GROUPS_GROUP}?group_id=${groupId}&order_type=${orderType}`,
-        {
-          method: 'GET',
-          headers: await buildAuthHeaders(),
-        }
+      const result = await get<ApiResponse<UnRegisteredGroupResponse[]>>(
+        unRegisteredGroupEndpoint(groupId, orderType)
       );
-
-      // 404の場合は特別に処理（データが見つからない場合は正常）
-      if (response.status === 404) {
-        return { success: true, exists: false, data: [] };
-      }
-
-      if (!response.ok) {
-        return {
-          success: false,
-          error: `APIエラー: ${response.status}`,
-        };
-      }
-
-      const result = await response.json();
 
       return {
         success: true,
@@ -314,6 +298,10 @@ export const useRegisterUnRegisteredGroup = () => {
         data: result.data || [],
       };
     } catch (error) {
+      // 404の場合は特別に処理（データが見つからない場合は正常）
+      if ((error as ApiError).status === 404) {
+        return { success: true, exists: false, data: [] };
+      }
       console.error('UnRegisteredGroup取得エラー:', error);
       return {
         success: false,
@@ -342,36 +330,13 @@ export const useRegisterUnRegisteredGroup = () => {
       }
 
       // 削除処理
-      const headers = await buildAuthHeaders();
-      const deletePromises = getResult.data.map(
-        (item: UnRegisteredGroupResponse) => {
-          return fetch(
-            `${process.env.NEXT_PUBLIC_API_URL}${API_ENDPOINTS.UN_REGISTERED_GROUPS}/${item.id}`,
-            {
-              method: 'DELETE',
-              headers,
-            }
-          );
-        }
+      await Promise.all(
+        getResult.data.map((item: UnRegisteredGroupResponse) =>
+          remove(`${API_ENDPOINTS.UN_REGISTERED_GROUPS}/${item.id}`)
+        )
       );
 
-      const deleteResponses = await Promise.all(deletePromises);
-
-      // 全ての削除リクエストが成功したか確認
-      const allSuccess = deleteResponses.every((response) => response.ok);
-
-      if (allSuccess) {
-        return { success: true };
-      } else {
-        const failedStatuses = deleteResponses
-          .filter((response) => !response.ok)
-          .map((response) => response.status);
-
-        return {
-          success: false,
-          error: `削除に失敗: ${failedStatuses.join(', ')}`,
-        };
-      }
+      return { success: true };
     } catch (error) {
       console.error('UnRegisteredGroup削除エラー:', error);
       return {
@@ -390,44 +355,22 @@ export const useRegisterUnRegisteredGroup = () => {
 
 // 未登録グループの存在確認用フック
 export const useCheckUnRegisteredGroup = () => {
+  const { getUnRegisteredGroup } = useRegisterUnRegisteredGroup();
+
   // 未登録グループの存在をチェックする関数
   const checkUnRegisteredGroup = async (groupId: number, orderType: number) => {
-    try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}${API_ENDPOINTS.UN_REGISTERED_GROUPS_GROUP}?group_id=${groupId}&order_type=${orderType}`,
-        {
-          method: 'GET',
-          headers: await buildAuthHeaders(),
-        }
-      );
-
-      // 404は存在しないという意味なので、エラーではなく「存在しない」という結果を返す
-      if (response.status === 404) {
-        return { success: true, exists: false };
-      }
-
-      if (!response.ok) {
-        return {
-          success: false,
-          exists: false,
-          error: `APIエラー: ${response.status}`,
-        };
-      }
-
-      const result = await response.json();
-
-      return {
-        success: true,
-        exists: result.data && result.data.length > 0,
-      };
-    } catch (error) {
-      console.error('UnRegisteredGroup確認エラー:', error);
+    const result = await getUnRegisteredGroup(groupId, orderType);
+    if (!result.success) {
       return {
         success: false,
         exists: false,
-        error: error instanceof Error ? error.message : 'Unknown error',
+        error:
+          result.error instanceof Error
+            ? result.error.message
+            : 'Unknown error',
       };
     }
+    return { success: true, exists: result.exists };
   };
 
   return { checkUnRegisteredGroup };

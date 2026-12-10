@@ -59,8 +59,16 @@ const PurchaseLists: FC<PurchaseListsProps> = ({
     initialIsRegistered
   );
 
-  const { control, fields, append, remove, triggerSubmit, errors, setValue } =
-    usePurchaseListsForm(groupId, initialFormData, handleFormSuccess, status);
+  const {
+    control,
+    fields,
+    append,
+    remove,
+    triggerSubmit,
+    isSubmitting,
+    errors,
+    setValue,
+  } = usePurchaseListsForm(groupId, initialFormData, handleFormSuccess, status);
 
   const updateRowBySelector = usePurchaseListRowUpdater(
     purchaseLists,
@@ -147,6 +155,7 @@ const PurchaseLists: FC<PurchaseListsProps> = ({
           append={(item) => append(item as PurchaseItem)}
           remove={remove}
           onSubmit={triggerSubmit}
+          isSubmitting={isSubmitting}
           errors={errors}
           foodProductOptions={foodProductOptions}
           shopOptions={shopOptions}
@@ -191,6 +200,7 @@ const PurchaseLists: FC<PurchaseListsProps> = ({
           append={(item) => append(item as PurchaseItem)}
           remove={remove}
           onSubmit={triggerSubmit}
+          isSubmitting={isSubmitting}
           errors={errors}
           foodProductOptions={foodProductOptions}
           shopOptions={shopOptions}

@@ -36,6 +36,7 @@ export interface PowerFormViewProps {
   showForm: boolean;
   submitError: string | null;
   onSubmit: (data: PowerApplicationFormData) => Promise<void>;
+  isSubmitting?: boolean;
 }
 
 export interface PowerFormProps {
@@ -60,6 +61,7 @@ export interface PowerNegativeViewProps {
   onRadioChange: (value: string) => void;
   onNegativeSubmit: () => void;
   isSubmitted: boolean;
+  isSubmitting?: boolean;
   submitError: string | null;
   showRegisterButton: boolean;
   radioOptions: RadioOption[];

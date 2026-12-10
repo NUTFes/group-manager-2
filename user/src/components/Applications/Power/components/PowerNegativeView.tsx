@@ -9,6 +9,7 @@ export const PowerNegativeView: FC<PowerNegativeViewProps> = ({
   radioValue,
   onRadioChange,
   onNegativeSubmit,
+  isSubmitting,
   isSubmitted,
   submitError,
   showRegisterButton,
@@ -70,6 +71,7 @@ export const PowerNegativeView: FC<PowerNegativeViewProps> = ({
             size="pc"
             color="main"
             onClick={onNegativeSubmit}
+            isDisable={isSubmitting}
           >
             {powerNegativeViewTexts.actions.register}
           </Button>
