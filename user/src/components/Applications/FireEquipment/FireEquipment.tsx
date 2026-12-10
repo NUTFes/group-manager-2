@@ -67,6 +67,7 @@ const FireEquipment: FC<FireEquipmentProps> = ({
     fireEquipmentOrders,
     handleRadioChange,
     handleApplyNegative,
+    isApplyingNegative,
     handleDeleteOrder,
     handleCancelUnregistered,
     prepareFormForEditing,
@@ -143,6 +144,7 @@ const FireEquipment: FC<FireEquipmentProps> = ({
               type="button"
               size="pc"
               color="main"
+              isDisable={isApplyingNegative}
               onClick={handleApplyNegative}
             >
               {t('form.actions.register')}

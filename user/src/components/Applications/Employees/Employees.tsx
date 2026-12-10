@@ -188,6 +188,7 @@ const Content: FC<ContentProps> = ({
                   color="main"
                   type="submit"
                   isDisable={
+                    employeesApplicationHook.isSubmitting ||
                     employeesApplicationHook.formState.isSubmitDisabled ||
                     employeesApplicationHook.employeesBusinessHooks
                       .isCreating ||
@@ -209,6 +210,7 @@ const Content: FC<ContentProps> = ({
               size="pc"
               color="main"
               type="button"
+              isDisable={employeesApplicationHook.isSubmitting}
               onClick={employeesApplicationHook.handleNoApplicationClick}
             >
               {texts.formActions.register}

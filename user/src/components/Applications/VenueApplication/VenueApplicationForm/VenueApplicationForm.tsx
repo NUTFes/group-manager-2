@@ -29,6 +29,7 @@ const VenueApplicationForm: FC<VenueApplicationFormProps> = ({
     errors,
     setValue,
     onSubmit,
+    isSubmitting,
     handleSubmit,
     disableOptions,
     validateEdit,
@@ -96,7 +97,7 @@ const VenueApplicationForm: FC<VenueApplicationFormProps> = ({
               size="pc"
               color="main"
               type="submit"
-              isDisable={validateEdit()}
+              isDisable={isSubmitting || validateEdit()}
             >
               {placeOrder
                 ? venueApplicationFormTexts.actions.edit

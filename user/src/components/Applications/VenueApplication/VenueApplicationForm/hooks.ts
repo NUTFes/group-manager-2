@@ -11,6 +11,7 @@ import { useTranslation } from 'next-i18next';
 import { useForm } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import { KeyedMutator, mutate } from 'swr';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
 import {
   DEFAULT_ID,
   VenueApplicationType,
@@ -95,7 +96,10 @@ export const useVenueApplicationFormHooks = (
     }
   };
 
-  const onSubmit = async (formData: VenueApplicationType) => {
+  // 送信の二度押しを防ぐ
+  const { isSubmitting, guard } = useSubmitGuard();
+
+  const onSubmit = guard(async (formData: VenueApplicationType) => {
     if (errors.first || errors.second || errors.third || errors.remark) {
       console.error(errors);
       toast.error(t('form.validation.inputError'));
@@ -117,7 +121,7 @@ export const useVenueApplicationFormHooks = (
       console.error(updateError);
       toast.error(t('form.messages.registerFailed'));
     }
-  };
+  });
 
   const validateEdit = () => {
     if (placeOrder && values) {
@@ -141,6 +145,7 @@ export const useVenueApplicationFormHooks = (
     errors,
     setValue,
     onSubmit,
+    isSubmitting,
     handleSubmit,
     disableOptions,
     validateEdit,

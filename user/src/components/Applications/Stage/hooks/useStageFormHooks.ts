@@ -11,6 +11,7 @@ import { FieldError } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import { mutate } from 'swr';
 import { stageLabels } from '@/components/Applications/label';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
 import { useStageForm } from './useStageForm';
 import {
   useDateOptions,
@@ -101,69 +102,72 @@ export const useStageFormHooks = (groupId: number) => {
     return error ? error.message : undefined;
   };
 
-  // フォーム送信処理
-  const onSubmit = handleSubmit(async (data) => {
-    setSubmitError('');
-    setIsSubmitted(false);
+  // フォーム送信処理（二度押しは guard で弾く）
+  const { isSubmitting, guard } = useSubmitGuard();
+  const onSubmit = handleSubmit(
+    guard(async (data: StageFormData) => {
+      setSubmitError('');
+      setIsSubmitted(false);
 
-    try {
-      if (!currentGroupId) {
-        setSubmitError(t('applications.stage.messages.missingGroup'));
-        return;
-      }
+      try {
+        if (!currentGroupId) {
+          setSubmitError(t('applications.stage.messages.missingGroup'));
+          return;
+        }
 
-      // 共通のデータ部分を作成
-      const baseOrderData = {
-        group_id: currentGroupId,
-        fes_date_id: Number(data.date),
-        use_time_interval: data.performTime,
-        prepare_time_interval: data.prepTime,
-        cleanup_time_interval: data.cleanupTime,
-      };
+        // 共通のデータ部分を作成
+        const baseOrderData = {
+          group_id: currentGroupId,
+          fes_date_id: Number(data.date),
+          use_time_interval: data.performTime,
+          prepare_time_interval: data.prepTime,
+          cleanup_time_interval: data.cleanupTime,
+        };
 
-      // 晴れの場合のデータ
-      const sunnyOrderData: StageOrderData = {
-        ...baseOrderData,
-        is_sunny: true,
-        stage_first: Number(data.sunnyFirstChoice),
-        stage_second: data.sunnySecondChoice
-          ? Number(data.sunnySecondChoice)
-          : 0,
-      };
+        // 晴れの場合のデータ
+        const sunnyOrderData: StageOrderData = {
+          ...baseOrderData,
+          is_sunny: true,
+          stage_first: Number(data.sunnyFirstChoice),
+          stage_second: data.sunnySecondChoice
+            ? Number(data.sunnySecondChoice)
+            : 0,
+        };
 
-      // 雨の場合のデータ
-      const rainyOrderData: StageOrderData = {
-        ...baseOrderData,
-        is_sunny: false,
-        stage_first: Number(data.rainyFirstChoice),
-        stage_second: data.rainySecondChoice
-          ? Number(data.rainySecondChoice)
-          : 0,
-      };
+        // 雨の場合のデータ
+        const rainyOrderData: StageOrderData = {
+          ...baseOrderData,
+          is_sunny: false,
+          stage_first: Number(data.rainyFirstChoice),
+          stage_second: data.rainySecondChoice
+            ? Number(data.rainySecondChoice)
+            : 0,
+        };
 
-      // データ送信
-      const result = await submitStageOrder(
-        sunnyOrderData,
-        rainyOrderData,
-        sunnyOrder,
-        rainyOrder
-      );
-
-      if (result.success) {
-        mutate(`check_all_registered/${currentGroupId}`);
-        toast.success(
-          hasExisting
-            ? t('applications.stage.messages.updateSuccess')
-            : t('applications.stage.messages.createSuccess')
+        // データ送信
+        const result = await submitStageOrder(
+          sunnyOrderData,
+          rainyOrderData,
+          sunnyOrder,
+          rainyOrder
         );
-        setIsSubmitted(true);
-      } else {
-        setSubmitError(t('applications.stage.messages.submitError'));
+
+        if (result.success) {
+          mutate(`check_all_registered/${currentGroupId}`);
+          toast.success(
+            hasExisting
+              ? t('applications.stage.messages.updateSuccess')
+              : t('applications.stage.messages.createSuccess')
+          );
+          setIsSubmitted(true);
+        } else {
+          setSubmitError(t('applications.stage.messages.submitError'));
+        }
+      } catch {
+        setSubmitError(t('applications.stage.messages.unexpectedError'));
       }
-    } catch {
-      setSubmitError(t('applications.stage.messages.unexpectedError'));
-    }
-  });
+    })
+  );
 
   const isLoadingAll = isLoadingOrders || isLoadingFormData;
   const isValid = formState.isValid;
@@ -206,6 +210,7 @@ export const useStageFormHooks = (groupId: number) => {
     submitError,
     hasExisting,
     isValid,
+    isSubmitting,
     isSubmitted,
     sunnyStageOptions,
     rainyStageOptions,
