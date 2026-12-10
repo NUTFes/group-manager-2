@@ -1,5 +1,6 @@
 import { ApiResponse } from '@/api/api';
 import {
+  useAuthenticatedDeleteWithId,
   useAuthenticatedGet,
   useAuthenticatedPatch,
   useAuthenticatedPost,
@@ -58,4 +59,11 @@ export const useUpdateFoodProduct = (id: number | null) => {
  */
 export const useUpsertFoodProducts = () => {
   return useAuthenticatedPost(API_ENDPOINTS.FOOD_PRODUCTS_UPSERT);
+};
+
+/**
+ * 単一削除用hook
+ */
+export const useDeleteFoodProduct = () => {
+  return useAuthenticatedDeleteWithId(API_ENDPOINTS.FOOD_PRODUCTS);
 };
