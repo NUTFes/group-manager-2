@@ -1,5 +1,9 @@
 import { addMinutes } from '@/components/Applications/Stage/hooks/useStageForm';
-import { useApiMutations, useAuthenticatedGet } from '@/hooks/useApi';
+import {
+  useAuthenticatedGet,
+  useAuthenticatedPost,
+  useAuthenticatedPutWithId,
+} from '@/hooks/useApi';
 
 export type FesDate = {
   id: number;
@@ -117,7 +121,10 @@ export const useGetStageOrders = (groupId: number | null) => {
 
 // ステージ申請送信用フック
 export const useMutateStageOrders = () => {
-  const { post, put } = useApiMutations();
+  const { trigger: post } = useAuthenticatedPost(API_ENDPOINTS.STAGE_ORDERS);
+  const { trigger: put } = useAuthenticatedPutWithId(
+    API_ENDPOINTS.STAGE_ORDERS
+  )();
 
   const submitStageOrder = async (
     sunnyOrderData: StageOrderData,
@@ -126,8 +133,6 @@ export const useMutateStageOrders = () => {
     existingRainyOrder?: StageOrderResponse
   ) => {
     try {
-      const promises = [];
-
       const formatOrderData = (data: StageOrderData): StageOrderData => ({
         ...data,
         use_time_interval: addMinutes(data.use_time_interval),
@@ -138,29 +143,17 @@ export const useMutateStageOrders = () => {
       const formattedSunnyData = formatOrderData(sunnyOrderData);
       const formattedRainyData = formatOrderData(rainyOrderData);
 
-      if (existingSunnyOrder) {
-        promises.push(
-          put(
-            `${API_ENDPOINTS.STAGE_ORDERS}/${existingSunnyOrder.id}`,
-            formattedSunnyData
-          )
-        );
-      } else {
-        promises.push(post(API_ENDPOINTS.STAGE_ORDERS, formattedSunnyData));
-      }
+      const sendOrder = (
+        data: StageOrderData,
+        existingOrder?: StageOrderResponse
+      ) =>
+        existingOrder
+          ? put({ id: existingOrder.id, body: data })
+          : post({ body: data });
 
-      if (existingRainyOrder) {
-        promises.push(
-          put(
-            `${API_ENDPOINTS.STAGE_ORDERS}/${existingRainyOrder.id}`,
-            formattedRainyData
-          )
-        );
-      } else {
-        promises.push(post(API_ENDPOINTS.STAGE_ORDERS, formattedRainyData));
-      }
-
-      await Promise.all(promises);
+      // 同じ trigger を同時に呼ぶと、先に始めた呼び出しの失敗が SWR に握りつぶされるため順に送る
+      await sendOrder(formattedSunnyData, existingSunnyOrder);
+      await sendOrder(formattedRainyData, existingRainyOrder);
       return { success: true };
     } catch (error) {
       console.error('ステージ申請エラー:', error);
