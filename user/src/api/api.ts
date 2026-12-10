@@ -97,8 +97,10 @@ async function request<T>(
     (err as any).status = res.status;
     throw err;
   }
-  const json = await res.json();
-  return camelcaseKeys(json, { deep: true }) as T;
+  // 204 No Content など本文が空のレスポンスでは JSON として読めないため undefined を返す
+  const text = await res.text();
+  if (!text) return undefined as T;
+  return camelcaseKeys(JSON.parse(text), { deep: true }) as T;
 }
 
 // GET用Fetcher
