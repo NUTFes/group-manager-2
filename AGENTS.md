@@ -1,7 +1,9 @@
 # Repository Guidelines
 Group Manager は Rails API と Next.js / Nuxt フロントエンドで構成されています。以下を守って変更を進めてください。
 
-Codex・Claude共通スキルの正本は `.agents/skills/` に置きます。`.claude/skills/` は同じスキルディレクトリへのsymlinkであり、スキル本文は `.agents/skills/*/SKILL.md` だけを編集してください。
+Codex・Claude共通スキルの正本は `.agents/skills/` に置きます。`.claude/skills/` の各スキルは、対応する共通スキルディレクトリへの symlink にします。スキル本文は `.agents/skills/*/SKILL.md` を編集してください。
+
+外部のエージェント CLI はレビューなどの調査・分析に限って呼び出し、読み取り専用を既定にします。ファイル変更、コマンド実行による環境変更、GitHub 等への書き込みは委譲しません。実行環境でこの制限を適用できない場合は外部 CLI を呼ばず、現在のツールで読み取りだけを行います。
 
 ## プロジェクト構成とモジュール整理
 - `api/`: Rails 7.2 バックエンド。本体コードは `app/`、マイグレーションと Seed は `db/`、OpenAPI の元データは `oas_docs/` にあります。
@@ -29,6 +31,12 @@ Codex・Claude共通スキルの正本は `.agents/skills/` に置きます。`.
 - ローカルの入口は API `http://localhost:3000`、admin `http://localhost:8000`、user_front `http://localhost:8002`、user `http://localhost:8003`、rental `http://localhost:8004` です。
 - Docker版Playwright MCPから画面を確認する場合は `docs/playwright_mcp_docker.md` に従い、`localhost` を同じポートの `host.docker.internal` に置き換えます。
 - 起動確認は `docker compose ps` と対象サービスの `docker compose logs --tail=100 <service>` で行います。作業前から動いていたコンテナを停止しません。
+
+### admin_view の E2E 実行
+
+- `admin_view` の Playwright E2E は、Docker利用原則の一時的な例外として `admin_view/nuxt-project` でホスト実行します。現在の `admin_view` コンテナはNode.js 16で、Playwright 1.61が要求するNode.js 18以上を満たさないため、E2Eには使用しません。
+- ホストのNode.jsが18未満の場合や、依存関係・Chromiumを用意できない場合は、ホスト環境へシステムパッケージを追加したり別の実行環境を新設したりせず、E2E未実行と理由を報告します。
+- 将来 `admin_view` イメージのNode.jsを更新し、固定中のPlaywrightが要求するバージョンを満たしてコンテナ内でE2Eが成功する状態になったら、この例外を廃止してコンテナ実行へ戻し、本節と `admin_view/nuxt-project/README.md` を更新します。
 
 ## コーディングスタイルと命名ルール
 - Ruby は 2 スペースインデント、`snake_case` 命名、RESTful コントローラ、変更ごとのマイグレーション作成を徹底します。
