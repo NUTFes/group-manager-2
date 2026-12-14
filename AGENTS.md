@@ -1,7 +1,9 @@
 # Repository Guidelines
 Group Manager は Rails API と Next.js / Nuxt フロントエンドで構成されています。以下を守って変更を進めてください。
 
-Codex・Claude共通スキルの正本は `.agents/skills/` に置きます。開発ワークフロー用の6スキルは、`.claude/skills/` から対応する共通スキルへの symlink とし、本文は `.agents/skills/*/SKILL.md` を編集してください。`gm3-review` は例外として、Claude 専用のラッパーが共通のレビュー基準を参照します。
+Codex・Claude共通スキルの正本は `.agents/skills/` に置きます。`.claude/skills/` の各スキルは、対応する共通スキルディレクトリへの symlink にします。スキル本文は `.agents/skills/*/SKILL.md` を編集してください。
+
+外部のエージェント CLI はレビューなどの調査・分析に限って呼び出し、読み取り専用を既定にします。ファイル変更、コマンド実行による環境変更、GitHub 等への書き込みは委譲しません。実行環境でこの制限を適用できない場合は外部 CLI を呼ばず、現在のツールで読み取りだけを行います。
 
 ## プロジェクト構成とモジュール整理
 - `api/`: Rails 7.2 バックエンド。本体コードは `app/`、マイグレーションと Seed は `db/`、OpenAPI の元データは `oas_docs/` にあります。
