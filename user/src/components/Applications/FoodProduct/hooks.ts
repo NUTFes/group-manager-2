@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ApiError } from '@/api/api';
 import {
   FoodProductResponse,
   useDeleteFoodProduct,
@@ -18,6 +19,40 @@ import {
   RegisteredProduct,
 } from '@/components/Applications/FoodProduct/FoodProductForm/schema';
 import { FormItem } from '@/components/FormList/type';
+
+/**
+ * 削除失敗時にトーストへ出すメッセージを、旧Fetcher（useApiMutations）と同じ文言で作る
+ * - HTTP エラー: レスポンスの errors / message、無ければ「APIリクエストに失敗しました (ステータス: xxx)」
+ * - 通信エラー: 「ネットワークリクエストに失敗しました: xxx」
+ */
+const toDeleteErrorMessage = (error: unknown): string => {
+  const apiError = error as ApiError & {
+    info?: { message?: string; errors?: unknown };
+  };
+  if (apiError?.status !== undefined) {
+    const errors = apiError.info?.errors;
+    if (Array.isArray(errors)) return errors.join(', ');
+    if (errors && typeof errors === 'object') {
+      return Object.entries(errors)
+        .map(
+          ([field, messages]) =>
+            `${field}: ${Array.isArray(messages) ? messages.join(', ') : messages}`
+        )
+        .join('\n');
+    }
+    if (apiError.info?.message) return apiError.info.message;
+    return `APIリクエストに失敗しました (ステータス: ${apiError.status})`;
+  }
+  if (
+    error instanceof Error &&
+    error.message.includes('User is not authenticated')
+  ) {
+    return error.message;
+  }
+  const message =
+    error instanceof Error ? error.message : 'ネットワークエラーが発生しました';
+  return `ネットワークリクエストに失敗しました: ${message}`;
+};
 
 export const useFoodProductHooks = (
   groupId: number,
@@ -276,7 +311,11 @@ export const useFoodProductHooks = (
         throw new Error(`削除対象の販売品が見つかりません。ID: ${id}`);
       }
 
-      await remove(parseInt(id));
+      try {
+        await remove(parseInt(id));
+      } catch (deleteError) {
+        throw new Error(toDeleteErrorMessage(deleteError));
+      }
 
       await mutateFoodProducts();
       await mutate(
