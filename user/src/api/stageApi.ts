@@ -155,10 +155,18 @@ export const useMutateStageOrders = () => {
               arg: { body: data },
             });
 
-      await Promise.all([
+      // 片方が失敗しても、もう片方の応答を待ってから結果を返す
+      // （先に返すと送信中の状態が外れ、待っている側を二重に送れてしまう）
+      const results = await Promise.allSettled([
         sendOrder(formattedSunnyData, existingSunnyOrder),
         sendOrder(formattedRainyData, existingRainyOrder),
       ]);
+      const rejectedResult = results.find((r) => r.status === 'rejected') as
+        | PromiseRejectedResult
+        | undefined;
+      if (rejectedResult) {
+        throw rejectedResult.reason;
+      }
       return { success: true };
     } catch (error) {
       console.error('ステージ申請エラー:', error);

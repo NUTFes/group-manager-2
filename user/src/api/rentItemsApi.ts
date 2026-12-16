@@ -329,12 +329,18 @@ export const useRegisterUnRegisteredGroup = () => {
         return { success: true, noData: true }; // データがなければ削除不要
       }
 
-      // 削除処理
-      await Promise.all(
+      // 削除処理（1件が失敗しても、残りの応答を待ってから結果を返す）
+      const results = await Promise.allSettled(
         getResult.data.map((item: UnRegisteredGroupResponse) =>
           remove(`${API_ENDPOINTS.UN_REGISTERED_GROUPS}/${item.id}`)
         )
       );
+      const rejectedResult = results.find((r) => r.status === 'rejected') as
+        | PromiseRejectedResult
+        | undefined;
+      if (rejectedResult) {
+        throw rejectedResult.reason;
+      }
 
       return { success: true };
     } catch (error) {
