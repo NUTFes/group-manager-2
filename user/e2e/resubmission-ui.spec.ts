@@ -60,6 +60,7 @@ type ScenarioState = {
   powerOrders: PowerOrder[];
   fireEquipmentOrders: FireEquipmentOrder[];
   requestedUrls: string[];
+  beforePowerSubmit?: () => Promise<void>;
 };
 
 test.describe('resubmission UI', () => {
@@ -173,6 +174,46 @@ test.describe('resubmission UI', () => {
     await expect(page.getByText('REG-100')).toBeVisible();
     await expect(page.getByText('900W')).toBeVisible();
     expect(state.requestedUrls).toContain('/power_orders/submit');
+  });
+
+  test('blocks repeated power form submissions while the API is pending', async ({
+    page,
+  }) => {
+    const state = scenarioState('registration');
+    let release!: () => void;
+    const responseGate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    state.beforePowerSubmit = () => responseGate;
+    await mockHomePageApis(page, state);
+    await page.goto('/home');
+    await page.getByRole('button', { name: /電力申請/ }).click();
+    await page.getByRole('radio', { name: 'はい' }).check();
+    await fillPowerForm(page, {
+      item: 'E2E 連打確認用照明',
+      manufacturer: 'メーカー',
+      model: 'L-01',
+      itemUrl: 'https://example.com/light',
+      power: '90',
+    });
+    const button = page.getByRole('button', { name: '登録', exact: true });
+    const numberOfSubmissions = () =>
+      state.requestedUrls.filter((url) => url === '/power_orders/submit')
+        .length;
+    try {
+      await button.evaluate((node: HTMLButtonElement) => {
+        node.click();
+        node.click();
+      });
+      await expect.poll(numberOfSubmissions).toBe(1);
+      await expect(
+        page.getByRole('button', { name: '読み込み中...', exact: true })
+      ).toBeDisabled();
+    } finally {
+      release();
+    }
+    await expect(page.getByText('E2E 連打確認用照明')).toBeVisible();
+    expect(numberOfSubmissions()).toBe(1);
   });
 
   // 締切前の未登録状態から、火器申請フォームを入力・送信し、登録後カードに入力値が表示されることを確認する。
@@ -512,6 +553,7 @@ const mockHomePageApis = async (page: Page, state: ScenarioState) => {
 
     if (method === 'PUT' && path === '/power_orders/submit') {
       state.requestedUrls.push(path);
+      await state.beforePowerSubmit?.();
       const body = (await route.request().postDataJSON()) as {
         use_power: boolean;
         power_orders: Partial<PowerOrder>[];

@@ -83,3 +83,8 @@ jobs:
       - name: Check types with TypeScript
         run: pnpm run type-check
         working-directory: ./user
+
+      # 画面操作で使われる申請フックとAPI送信の退行を確認する
+      - name: Run user regression tests
+        run: pnpm run test:unit
+        working-directory: ./user
