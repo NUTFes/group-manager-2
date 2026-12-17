@@ -2,6 +2,7 @@ import {
   FireEquipmentFuel,
   useFireEquipmentMutations,
 } from '@/api/fireEquipmentApi';
+import { useDeleteFoodProduct } from '@/api/foodProductApi';
 import { useMutatePowerOrders } from '@/api/powerApi';
 import {
   useCheckUnRegisteredGroup,
@@ -16,7 +17,8 @@ import {
   useMutateUnregisteredGroup,
 } from '@/api/unRegisteredGroupApi';
 import { act, waitFor } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { useSession } from 'next-auth/react';
+import { expect, test, vi } from 'vitest';
 import {
   deferred,
   expectAuth,
@@ -365,4 +367,101 @@ test('火気: 新規と既存行のPUT、一覧で続けて削除した時の片
     }))
   );
   expectAuth();
+});
+
+test('ステージ: 雨が失敗しても晴れの応答を待ち、失敗を返す', async () => {
+  const sunnyResponse = deferred<Response>();
+  fetchMock
+    .mockReturnValueOnce(sunnyResponse.promise)
+    .mockResolvedValueOnce(json({}, 422));
+  const { result } = renderApiHook(useMutateStageOrders);
+  const outcome = result.current.submitStageOrder(stageOrder, inputRainy);
+  expect(
+    await Promise.race([
+      outcome,
+      new Promise((resolve) => setTimeout(() => resolve('pending'), 0)),
+    ])
+  ).toBe('pending');
+  sunnyResponse.resolve(json({}));
+  await expect(outcome).resolves.toMatchObject({
+    success: false,
+    error: { status: 422 },
+  });
+  expect(requests()).toHaveLength(2);
+});
+
+const unauthenticatedFlows = [
+  [
+    '電力',
+    () => {
+      const h = useMutatePowerOrders();
+      return () => h.submitPowerOrders([], 20, false);
+    },
+  ],
+  [
+    '火気',
+    () => {
+      const h = useFireEquipmentMutations();
+      return () => h.submitFireEquipmentOrders([], 20);
+    },
+  ],
+  [
+    'ステージ',
+    () => {
+      const h = useMutateStageOrders();
+      return () => h.submitStageOrder(stageOrder, inputRainy);
+    },
+  ],
+  [
+    '物品の保存',
+    () => {
+      const h = useMutateRentalOrders();
+      return () => h.submitRentalOrders([item]);
+    },
+  ],
+  [
+    '物品の削除',
+    () => {
+      const h = useMutateRentalOrders();
+      return () => h.deleteRentalOrders([11]);
+    },
+  ],
+  [
+    '物品の申請しない',
+    () => {
+      const h = useRegisterUnRegisteredGroup();
+      return () => h.registerUnRegisteredGroup({ group_id: 20, order_type: 0 });
+    },
+  ],
+  [
+    '共通の未登録',
+    () => {
+      const h = useMutateUnregisteredGroup(1);
+      return () => h.registerUnregisteredGroup(20);
+    },
+  ],
+] as const;
+test.each(unauthenticatedFlows)(
+  '%s はセッションなしでHTTP送信せず失敗を返す',
+  async (_label, useFlow) => {
+    vi.mocked(useSession).mockReturnValue({
+      data: null,
+      status: 'unauthenticated',
+      update: vi.fn(),
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderApiHook(useFlow);
+    await expect(result.current()).resolves.toMatchObject({ success: false });
+    expect(fetchMock).not.toHaveBeenCalled();
+  }
+);
+test('販売品の削除はセッションなしでHTTP送信しない', async () => {
+  vi.mocked(useSession).mockReturnValue({
+    data: null,
+    status: 'unauthenticated',
+    update: vi.fn(),
+  });
+  const { result } = renderApiHook(useDeleteFoodProduct);
+  await expect(result.current(11)).rejects.toThrow('User is not authenticated');
+  expect(fetchMock).not.toHaveBeenCalled();
 });

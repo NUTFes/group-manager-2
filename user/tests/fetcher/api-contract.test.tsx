@@ -139,3 +139,17 @@ test('販売品の並列削除で先行リクエストの失敗を後続成功�
   ]);
   expectAuth();
 });
+
+test.each(mutations)(
+  '%s の通信エラーを成功として扱わない',
+  async (_label, useMutation) => {
+    fetchMock.mockRejectedValue(new TypeError('connection lost'));
+    const { result } = renderApiHook(useMutation);
+    await act(async () => {
+      await expect(result.current.trigger(queryArgs)).rejects.toThrow(
+        'connection lost'
+      );
+    });
+    expect(fetchMock).toHaveBeenCalledOnce();
+  }
+);

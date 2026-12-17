@@ -115,7 +115,7 @@ test.describe('real API power and fire equipment resubmission flow', () => {
   test('submits power and fire equipment orders through login, real API, and real DB', async ({
     page,
   }) => {
-    const api = await request.newContext({
+    let api = await request.newContext({
       baseURL: API_BASE_URL,
       extraHTTPHeaders: {
         'Content-Type': 'application/json',
@@ -127,6 +127,16 @@ test.describe('real API power and fire equipment resubmission flow', () => {
     try {
       const authContext = await signInForApi(api);
       restoreState.auth = authContext;
+      await api.dispose();
+      api = await request.newContext({
+        baseURL: API_BASE_URL,
+        extraHTTPHeaders: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...authContext.headers,
+          ...skipSlackNotificationHeader,
+        },
+      });
 
       const prepared = await prepareResubmissionState(
         api,
@@ -653,10 +663,10 @@ const getFireEquipmentOrderByGroup = async (
   const response = await api.get(`/fire_equipment_orders/group/${groupId}`, {
     headers: authHeaders,
   });
-  const body = (await response.json()) as ApiResponse<FireEquipmentOrder | []>;
-  if (body.status.code === 404 || Array.isArray(body.data)) return undefined;
+  const body = (await response.json()) as ApiResponse<FireEquipmentOrder[]>;
+  if (body.status.code === 404) return undefined;
   expect(body.status.code).toBe(200);
-  return body.data;
+  return body.data[0];
 };
 
 const createFireEquipmentOrder = async (

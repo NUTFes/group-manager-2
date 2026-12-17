@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { cleanup, renderHook } from '@testing-library/react';
-import { useSession } from 'next-auth/react';
+import { getSession, useSession } from 'next-auth/react';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 
@@ -21,6 +21,7 @@ beforeEach(() => {
     throw new Error('Unexpected fetch: ' + String(input));
   });
   vi.stubGlobal('fetch', fetchMock);
+  vi.mocked(getSession).mockResolvedValue(session);
   vi.mocked(useSession).mockReturnValue({
     data: session,
     status: 'authenticated',

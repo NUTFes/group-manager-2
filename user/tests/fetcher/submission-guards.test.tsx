@@ -424,3 +424,79 @@ test('副代表: 一人参加の登録を204で解除し、入力した副代表
   });
   expect(success).toHaveBeenCalledOnce();
 });
+
+// 各フォームの既存catch経路とfinally後の再送を確認する。
+// 従業員「申請しない」は旧実装から登録結果success:falseを無視するため対象外（README参照）。
+test.each(
+  scenarios.filter(
+    ({ label }) => !['従業員・申請しない', '副代表・一人参加'].includes(label)
+  )
+)(
+  '$label はHTTPエラーを成功通知せず、入力を保持して再送できる',
+  async ({ useFlow, url, method }) => {
+    let failure = true;
+    const writes = () =>
+      requests().filter(
+        (r) => r.url.split('?')[0] === url && r.method === method
+      );
+    fetchMock.mockImplementation(async (input, options) => {
+      const path = new URL(String(input)).pathname;
+      if (path === url && options?.method === method)
+        return failure ? json({ message: 'invalid' }, 422) : reply({ id: 11 });
+      if (path === '/health_center_submission_statuses')
+        return reply({ submissions: [] });
+      return options?.method === 'GET' ? reply() : noContent();
+    });
+    vi.mocked(toast.success).mockClear();
+    vi.mocked(toast.error).mockClear();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderApiHook(useFlow);
+    await waitFor(() => expect(result.current.ready).not.toBe(false));
+    const flow = result.current as Flow & { selectIndividual?: () => void };
+    if (flow.selectIndividual) act(() => flow.selectIndividual?.());
+    await act(async () => {
+      await result.current.submit();
+    });
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).toHaveBeenCalled();
+    const original = writes()[0];
+    failure = false;
+    await act(async () => {
+      await result.current.submit();
+    });
+    await waitFor(() => expect(writes()).toHaveLength(2));
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    expect(writes()[1]).toEqual(original);
+    expect(toast.success).toHaveBeenCalled();
+  }
+);
+
+// この2経路は旧実装でもsuccess:falseを無視する。期待する仕様として固定しない。
+test.fails.each(
+  scenarios.filter(({ label }) =>
+    ['従業員・申請しない', '副代表・一人参加'].includes(label)
+  )
+)(
+  '既存不具合: $label の未登録POST失敗時に成功を表示してしまう',
+  async ({ useFlow, url, method }) => {
+    vi.mocked(toast.success).mockClear();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fetchMock.mockImplementation(async (input, options) => {
+      const path = new URL(String(input)).pathname;
+      if (path === url && options?.method === method) return json({}, 422);
+      if (path === '/health_center_submission_statuses')
+        return reply({ submissions: [] });
+      return options?.method === 'GET' ? reply() : reply({ id: 19 });
+    });
+    const { result } = renderApiHook(useFlow);
+    const flow = result.current as Flow & { selectIndividual?: () => void };
+    if (flow.selectIndividual) act(() => flow.selectIndividual?.());
+    await act(async () => {
+      await result.current.submit();
+    });
+    expect(requests()).toContainEqual(expect.objectContaining({ method, url }));
+    expect(toast.success).not.toHaveBeenCalled();
+  }
+);

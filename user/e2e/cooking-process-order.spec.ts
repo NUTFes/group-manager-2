@@ -44,6 +44,27 @@ test.describe('cooking process order translation data', () => {
         'Content-Type': 'application/json',
       },
     });
+    // Rails はこの経路にも認証を要求する。既存のローカルseedユーザーを使う。
+    const login = await api.post('/api/auth/sign_in', {
+      data: {
+        email: process.env.PLAYWRIGHT_E2E_EMAIL ?? 'nutfes-taro@email.com',
+        password: process.env.PLAYWRIGHT_E2E_PASSWORD ?? 'gidaifes',
+      },
+    });
+    expect(login.ok()).toBe(true);
+    const headers = login.headers();
+    expect(headers['access-token']).toBeTruthy();
+    await api.dispose();
+    api = await request.newContext({
+      baseURL: API_BASE_URL,
+      extraHTTPHeaders: {
+        'Content-Type': 'application/json',
+        'access-token': headers['access-token'],
+        client: headers.client,
+        uid: headers.uid,
+        'X-Skip-Slack-Notification': 'true',
+      },
+    });
   });
 
   test.afterEach(async () => {

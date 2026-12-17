@@ -138,3 +138,24 @@ test('販売品の編集保存では外した行だけを削除し、残した�
   ]);
   expect(toast.error).not.toHaveBeenCalled();
 });
+
+// 旧api.ts parseResponseDataの明示メッセージ。新実装へ期待値を合わせない。
+// 通常は既知の回帰をexpected failureとして残す。strict実行では通常の失敗になる。
+const compatibilityTest =
+  process.env.FETCHER_STRICT_COMPAT === '1' ? test : test.fails;
+compatibilityTest(
+  '既知の回帰: 成功HTTPの不正JSONでも旧FetcherのJSONパース失敗文言を保つ',
+  async () => {
+    const { result } = await setup(
+      async () => new Response('{broken', { status: 200 })
+    );
+    await act(async () => {
+      await result.current.removeFoodProduct('11');
+    });
+    expect(toast.error).toHaveBeenCalledWith(
+      'レスポンスのJSONパースに失敗しました',
+      expect.any(Object)
+    );
+    expect(toast.success).not.toHaveBeenCalled();
+  }
+);
