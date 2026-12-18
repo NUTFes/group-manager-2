@@ -123,12 +123,17 @@ export const useGroupFormHooks = (
     }
   }, [createError, updateError, registerFailedMessage]);
 
+  const revalidateGroupRelatedData = async () => {
+    await Promise.all([mutateGroups(), mutateGroupByUserId()]);
+    await mutateCheckAllRegisteredGroups();
+  };
+
   const onSubmit = async (formData: GroupForm) => {
     // 既存の団体申請がある場合は更新
     if (groups) {
       try {
         await update({ query: formData });
-        await mutateGroups();
+        await revalidateGroupRelatedData();
         toast.success(groupFormTexts.messages.updateSuccess);
         return true;
       } catch {
@@ -139,9 +144,7 @@ export const useGroupFormHooks = (
     } else {
       try {
         await create({ query: formData });
-        await mutateGroups();
-        await mutateCheckAllRegisteredGroups();
-        await mutateGroupByUserId();
+        await revalidateGroupRelatedData();
         toast.success(groupFormTexts.messages.registerSuccess);
         reset();
         return true;
