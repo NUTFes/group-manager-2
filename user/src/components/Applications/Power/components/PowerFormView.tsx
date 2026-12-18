@@ -19,6 +19,7 @@ export const PowerFormView: FC<PowerFormViewProps> = ({
   showForm,
   submitError,
   onSubmit,
+  isSubmitting,
 }) => {
   const { handleSubmit } = formMethods;
   const { powerFormViewTexts } = usePowerFormViewHooks(radioOptions);
@@ -81,7 +82,7 @@ export const PowerFormView: FC<PowerFormViewProps> = ({
                 type="submit"
                 size="pc"
                 color="main"
-                isDisable={!isValid || totalPower > POWER_LIMIT}
+                isDisable={isSubmitting || !isValid || totalPower > POWER_LIMIT}
               >
                 {powerFormViewTexts.actions.register}
               </Button>

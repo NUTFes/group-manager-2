@@ -30,6 +30,7 @@ const ViceRepresentativeForm: FC<ViceRepresentativeFormProps> = ({
     setValue,
     errors,
     onSubmit,
+    isSubmitting,
     values,
     setIsIndividualById,
     isIndividual,
@@ -106,7 +107,7 @@ const ViceRepresentativeForm: FC<ViceRepresentativeFormProps> = ({
           )}
         </div>
         <div className="mt-10 flex w-full items-center justify-center">
-          <Button size="pc" color="main" type="submit">
+          <Button size="pc" color="main" type="submit" isDisable={isSubmitting}>
             {viceRepresentativeFormTexts.buttons.register}
           </Button>
         </div>

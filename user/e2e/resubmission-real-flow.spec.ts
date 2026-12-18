@@ -7,7 +7,10 @@ import type {
 } from '@playwright/test';
 
 const API_BASE_URL = process.env.PLAYWRIGHT_API_BASE_URL ?? 'http://api:3000';
-const LOGIN_EMAIL = process.env.PLAYWRIGHT_E2E_EMAIL ?? 'nutfes-taro@email.com';
+const USE_TEMPORARY_USER = !process.env.PLAYWRIGHT_E2E_EMAIL;
+const LOGIN_EMAIL =
+  process.env.PLAYWRIGHT_E2E_EMAIL ??
+  `e2e-real-fetcher-${Date.now()}-${Math.random().toString(36).slice(2)}@example.test`;
 const LOGIN_PASSWORD = process.env.PLAYWRIGHT_E2E_PASSWORD ?? 'gidaifes';
 const FOOD_SALES_GROUP_CATEGORY_ID = 1;
 const POWER_ORDER_TYPE = 1;
@@ -115,7 +118,7 @@ test.describe('real API power and fire equipment resubmission flow', () => {
   test('submits power and fire equipment orders through login, real API, and real DB', async ({
     page,
   }) => {
-    const api = await request.newContext({
+    let api = await request.newContext({
       baseURL: API_BASE_URL,
       extraHTTPHeaders: {
         'Content-Type': 'application/json',
@@ -125,8 +128,33 @@ test.describe('real API power and fire equipment resubmission flow', () => {
     const restoreState: RestoreState = {};
 
     try {
+      // 既定ではseedユーザーの端末数・データに依存しない専用アカウントを使う。
+      if (USE_TEMPORARY_USER) {
+        const registration = await api.post('/api/auth', {
+          data: {
+            registration: {
+              name: 'E2E real fetcher',
+              email: LOGIN_EMAIL,
+              password: LOGIN_PASSWORD,
+              password_confirmation: LOGIN_PASSWORD,
+              role_id: 1,
+            },
+          },
+        });
+        expect(registration.ok()).toBe(true);
+      }
       const authContext = await signInForApi(api);
       restoreState.auth = authContext;
+      await api.dispose();
+      api = await request.newContext({
+        baseURL: API_BASE_URL,
+        extraHTTPHeaders: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          ...authContext.headers,
+          ...skipSlackNotificationHeader,
+        },
+      });
 
       const prepared = await prepareResubmissionState(
         api,
@@ -231,8 +259,18 @@ test.describe('real API power and fire equipment resubmission flow', () => {
         prepared.updatedFireEquipment
       );
     } finally {
-      await restorePreparedState(api, restoreState);
-      await api.dispose();
+      await page.close();
+      try {
+        await restorePreparedState(api, restoreState);
+        if (USE_TEMPORARY_USER && restoreState.auth) {
+          const removed = await api.delete('/api/auth', {
+            headers: restoreState.auth.headers,
+          });
+          expect(removed.ok()).toBe(true);
+        }
+      } finally {
+        await api.dispose();
+      }
     }
   });
 });
@@ -653,10 +691,10 @@ const getFireEquipmentOrderByGroup = async (
   const response = await api.get(`/fire_equipment_orders/group/${groupId}`, {
     headers: authHeaders,
   });
-  const body = (await response.json()) as ApiResponse<FireEquipmentOrder | []>;
-  if (body.status.code === 404 || Array.isArray(body.data)) return undefined;
+  const body = (await response.json()) as ApiResponse<FireEquipmentOrder[]>;
+  if (body.status.code === 404) return undefined;
   expect(body.status.code).toBe(200);
-  return body.data;
+  return body.data[0];
 };
 
 const createFireEquipmentOrder = async (

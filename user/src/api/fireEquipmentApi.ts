@@ -1,4 +1,6 @@
-import { useApiMutations, useAuthenticatedGet } from '@/hooks/useApi';
+import { useSession } from 'next-auth/react';
+import { useAuthenticatedGet } from '@/hooks/useApi';
+import { authenticatedPutFetcher } from './api';
 
 export enum FireEquipmentFuel {
   GAS_BOTTLE = 1,
@@ -88,29 +90,35 @@ export const useGetFireEquipmentOrdersByGroupId = (
 };
 
 export const useFireEquipmentMutations = () => {
-  const { put } = useApiMutations();
+  // 一覧の削除は続けて押されて同時に走ることがある。SWR の trigger は同時に呼ぶと
+  // 先に始めた呼び出しの失敗を握りつぶすため、フックを通さず Fetcher を直接呼ぶ
+  const { data: session } = useSession();
 
   const submitFireEquipmentOrders = async (
     items: Partial<FireEquipmentResponse>[],
     groupId: number
   ) => {
     try {
-      const response = await put(API_ENDPOINTS.SUBMIT_FIRE_EQUIPMENT_ORDERS, {
-        group_id: groupId,
-        fire_equipment_orders: items.map((item) => ({
-          id: item.id,
-          name: item.name,
-          quantity: item.quantity,
-          fuel: item.fuel,
-          usage: item.usage,
-          is_takeaway: item.is_takeaway,
-          remark: item.remark,
-        })),
-      });
-
-      if (response && 'success' in response && response.success === false) {
-        return { success: false, error: response.error };
-      }
+      if (!session) throw new Error('User is not authenticated');
+      await authenticatedPutFetcher(
+        [API_ENDPOINTS.SUBMIT_FIRE_EQUIPMENT_ORDERS, session],
+        {
+          arg: {
+            body: {
+              group_id: groupId,
+              fire_equipment_orders: items.map((item) => ({
+                id: item.id,
+                name: item.name,
+                quantity: item.quantity,
+                fuel: item.fuel,
+                usage: item.usage,
+                is_takeaway: item.is_takeaway,
+                remark: item.remark,
+              })),
+            },
+          },
+        }
+      );
 
       return { success: true };
     } catch (error) {

@@ -26,6 +26,7 @@ const StageForm: FC<Props> = ({ isDeadline, groupId }) => {
     submitError,
     hasExisting,
     isValid,
+    isSubmitting,
     isSubmitted,
     sunnyStageOptions,
     rainyStageOptions,
@@ -246,7 +247,7 @@ const StageForm: FC<Props> = ({ isDeadline, groupId }) => {
                   type="submit"
                   size="pc"
                   color="main"
-                  isDisable={!isValid}
+                  isDisable={isSubmitting || !isValid}
                 >
                   {hasExisting
                     ? stageFormTexts.buttons.edit

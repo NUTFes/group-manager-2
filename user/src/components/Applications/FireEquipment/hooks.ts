@@ -11,6 +11,7 @@ import {
 } from '@/api/unRegisteredGroupApi';
 import { useTranslation } from 'next-i18next';
 import { toast } from 'react-toastify';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
 
 export type FireEquipmentApplyOption = 'yes' | 'no' | 'undecided';
 
@@ -90,7 +91,10 @@ export const useFireEquipmentHooks = (groupId: number) => {
     updateState({ isEditing: true });
   };
 
-  const handleApplyNegative = async () => {
+  // 「使用しない」の登録の二度押しを防ぐ
+  const { isSubmitting: isApplyingNegative, guard } = useSubmitGuard();
+
+  const handleApplyNegative = guard(async () => {
     try {
       const deleteResult = await submitFireEquipmentOrders([], groupId);
       if (!deleteResult.success) {
@@ -119,7 +123,7 @@ export const useFireEquipmentHooks = (groupId: number) => {
       await mutateFireEquipmentOrders();
       toast.error(t('applications.fireEquipment.messages.submitFailed'));
     }
-  };
+  });
 
   const handleDeleteOrder = async (id: number) => {
     try {
@@ -178,6 +182,7 @@ export const useFireEquipmentHooks = (groupId: number) => {
     fireEquipmentOrders,
     handleRadioChange,
     handleApplyNegative,
+    isApplyingNegative,
     handleDeleteOrder,
     handleCancelUnregistered,
     prepareFormForEditing,

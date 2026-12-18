@@ -29,6 +29,7 @@ export type PurchaseListsFormProps = {
   append: (item: Partial<PurchaseItem>) => void;
   remove: (index: number) => void;
   onSubmit: () => void;
+  isSubmitting?: boolean;
   errors: UseFormReturn<PurchaseListsFormData>['formState']['errors'];
   foodProductOptions: FoodProductOption[];
   shopOptions: { id: number; name: string }[];
@@ -41,6 +42,7 @@ const PurchaseListsForm: FC<PurchaseListsFormProps> = ({
   append,
   remove,
   onSubmit,
+  isSubmitting,
   errors,
   foodProductOptions,
   shopOptions,
@@ -232,7 +234,7 @@ const PurchaseListsForm: FC<PurchaseListsFormProps> = ({
           >
             {purchaseListsFormTexts.buttons.addItem}
           </Button>
-          <Button size="pc" color="main" type="submit">
+          <Button size="pc" color="main" type="submit" isDisable={isSubmitting}>
             {purchaseListsFormTexts.buttons.register}
           </Button>
         </div>

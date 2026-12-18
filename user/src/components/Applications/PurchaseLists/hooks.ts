@@ -17,6 +17,7 @@ import { useTranslation } from 'next-i18next';
 import { UseFormSetValue, useFieldArray, useForm } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import { FormItem } from '@/components/FormList/type';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
 import {
   DATE_FORMAT,
   DEFAULT_PURCHASE_ITEM,
@@ -352,7 +353,10 @@ export const usePurchaseListsForm = (
   };
 
   // フォームの送信処理
-  const handleActualSubmit = async (formData: PurchaseListsFormData) => {
+  // 送信の二度押しを防ぐ
+  const { isSubmitting, guard } = useSubmitGuard();
+
+  const handleActualSubmit = guard(async (formData: PurchaseListsFormData) => {
     try {
       // 申請が複数ある場合はupsert、単数の場合は作成/更新APIを使い分ける
       if (formData.purchaseLists.length > 1) {
@@ -403,7 +407,7 @@ export const usePurchaseListsForm = (
     } catch {
       toast.error(t('applications.purchaseLists.messages.submitFailed'));
     }
-  };
+  });
 
   return {
     control,
@@ -411,6 +415,7 @@ export const usePurchaseListsForm = (
     append,
     remove: onRemove,
     triggerSubmit: handleSubmit(handleActualSubmit),
+    isSubmitting,
     errors: formState.errors,
     setValue,
     reset,

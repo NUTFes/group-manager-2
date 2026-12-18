@@ -34,6 +34,7 @@ const Power: FC<PowerProps> = ({
     hasUnregistered,
     devices,
     powerForm,
+    isSubmitting,
     handleFormSubmit,
     handleApplyNegative,
     handleDeleteDevice,
@@ -70,6 +71,7 @@ const Power: FC<PowerProps> = ({
             setNegativeEditMode(false);
           }}
           isSubmitted={isSubmitted}
+          isSubmitting={isSubmitting}
           submitError={submitError}
           showRegisterButton={!hasUnregistered}
           radioOptions={RADIO_OPTIONS}
@@ -91,6 +93,7 @@ const Power: FC<PowerProps> = ({
             setNegativeEditMode(false);
           }}
           isSubmitted={isSubmitted}
+          isSubmitting={isSubmitting}
           submitError={submitError}
           showRegisterButton={!hasUnregistered}
           radioOptions={RADIO_OPTIONS}
@@ -116,6 +119,7 @@ const Power: FC<PowerProps> = ({
             setNegativeEditMode(false);
           }}
           isSubmitted={isSubmitted}
+          isSubmitting={isSubmitting}
           submitError={submitError}
           showRegisterButton={false}
           radioOptions={RADIO_OPTIONS}
@@ -151,6 +155,7 @@ const Power: FC<PowerProps> = ({
           showForm={applyPower === 'yes'}
           submitError={submitError}
           onSubmit={handleFormSubmit}
+          isSubmitting={isSubmitting}
         />
       );
   }

@@ -39,6 +39,7 @@ const RentItemsForm: FC<RentItemsFormProps> = ({
     errors,
     submitError,
     isValid,
+    isSubmitting,
     hasExisting,
     openEditMode,
     isEditMode,
@@ -255,6 +256,7 @@ const RentItemsForm: FC<RentItemsFormProps> = ({
               type="button"
               size="pc"
               color="main"
+              isDisable={isSubmitting}
               onClick={async () => {
                 // registerNoItems関数を直接呼び出し
                 const succeeded = await registerNoItems();
@@ -468,7 +470,12 @@ const RentItemsForm: FC<RentItemsFormProps> = ({
                 {rentItemsFormTexts.buttons.addItem}
               </div>
             </MultiItemFormButton>
-            <Button type="submit" size="pc" color="main" isDisable={!isValid}>
+            <Button
+              type="submit"
+              size="pc"
+              color="main"
+              isDisable={isSubmitting || !isValid}
+            >
               {hasExisting
                 ? rentItemsFormTexts.buttons.edit
                 : rentItemsFormTexts.buttons.register}

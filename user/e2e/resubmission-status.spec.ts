@@ -67,6 +67,15 @@ test.describe('power and fire equipment resubmission status', () => {
       },
     });
     authContext = await registerAndGetAuthContext(api);
+    await api.dispose();
+    api = await request.newContext({
+      baseURL: API_BASE_URL,
+      extraHTTPHeaders: {
+        'Content-Type': 'application/json',
+        ...authContext.headers,
+        ...skipSlackNotificationHeader,
+      },
+    });
     const group = await createGroup(api, authContext.userId);
     groupId = group.id;
   });
@@ -80,6 +89,13 @@ test.describe('power and fire equipment resubmission status', () => {
         groupId = undefined;
       }
     } finally {
+      // このspecで作成したユーザーだけを削除する。既存seedユーザーは使わない。
+      if (authContext) {
+        const deleted = await api.delete('/api/auth', {
+          headers: authContext.headers,
+        });
+        expect(deleted.ok()).toBe(true);
+      }
       await api.dispose();
     }
   });

@@ -16,9 +16,10 @@ import {
 import { useGetPlaceOrder } from '@/api/venueApplication';
 import { GROUP_CATEGORY } from '@/utils/constants';
 import { useTranslation } from 'next-i18next';
-import { SubmitHandler, useFieldArray, useForm } from 'react-hook-form';
+import { useFieldArray, useForm } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import { useAuthenticatedGet } from '@/hooks/useApi';
+import { useSubmitGuard } from '@/hooks/useSubmitGuard';
 import {
   ITEM_IDS,
   LOCATION_TYPES,
@@ -89,10 +90,13 @@ export const useRentItemsFormHooks = (
   // 食品販売団体かどうかを判定（groupCategoryId === GROUP_CATEGORY.FOOD_SELLING）
   const isFoodSellingGroup = groupCategoryId === GROUP_CATEGORY.FOOD_SALES;
 
+  // 送信の二度押しを防ぐ
+  const { isSubmitting, guard } = useSubmitGuard();
+
   // フォーム送信ハンドラー（FormEventを処理）
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault();
-    form.handleSubmit(onSubmit)();
+    form.handleSubmit(guard(onSubmit))();
   };
 
   // React Hook Form初期化 (Zodスキーマ使用)
@@ -607,7 +611,7 @@ export const useRentItemsFormHooks = (
   };
 
   // フォーム送信ハンドラー
-  const onSubmit: SubmitHandler<RentItemsFormData> = async (data) => {
+  const onSubmit = async (data: RentItemsFormData) => {
     try {
       setSubmitError('');
 
@@ -829,12 +833,13 @@ export const useRentItemsFormHooks = (
     itemOptions,
     addItem,
     remove,
-    registerNoItems,
+    registerNoItems: guard(registerNoItems),
     isLoading,
     hasError,
     errors,
     submitError,
     isValid,
+    isSubmitting,
     hasExisting,
     openEditMode,
     isEditMode,
