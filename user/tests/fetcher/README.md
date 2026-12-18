@@ -1,5 +1,67 @@
 # Fetcher移行の回帰テスト
 
+## 追補：実ブラウザ → ローカルRails → DB の検証
+
+当初追加したフック・モックHTTPの試験だけでは、全変更経路を実画面から確認したことにならなかったため、`e2e/fetcher-real-paths.spec.ts` を追加した。以下は実際にログイン・入力・クリックし、Railsへの実リクエスト、実APIで読み直した保存値、再読込後の表示を確認する試験。フックを直接呼び出したり、Rails応答をモックしたりしない。
+
+| 経路 | ブラウザで行う操作・保存内容 |
+| --- | --- |
+| 団体 | 団体名・企画名・企画内容を新規POST、団体名をPATCH。日本語・`& + ? =`とfalseを含めDBで照合。再読込後の表示は後述の既存不具合を再現 |
+| 会場 | 重複しない希望3件と備考をPOST、備考をPATCHし、再読込した画面にも反映 |
+| 物品 | 物品と個数をPOST、個数をPATCH、申請しないに切替えて既存行をDELETE、再申請時に未登録行を解除 |
+| 従業員 | はいで従業員をPOST、氏名を編集・保存、再読込後の表示を照合。いいえへ切替え、従業員行の削除と未登録行の作成を照合 |
+| 副代表 | 新規POST、氏名をPATCH、再読込後の表示、一人参加への切替で未登録POSTと副代表DELETE |
+| 副代表の申請再開 | 一人参加として準備した専用団体でグループ参加へ変更。未登録DELETEが実際に204を返し、新規副代表のPOST・DB保存まで進む |
+| ステージ | 開催日・晴雨の希望・準備/本番/片付け時間を入力しPOST×2。再読込後に本番時間を変更しPUT×2、DBで晴雨と分単位を照合 |
+| ステージオプション | 4つのbooleanを選んでPOSTし、実DBでtrue/falseを照合。既存データをGETする問題により、更新画面では保存済み値が取得できないことを別に再現 |
+| 販売品 | 実フォームで3行作成、再読込後に編集で2行を外して保存。外した行だけDELETEされ、残行だけupsertされる。最後に一覧から残行も削除 |
+| 購入品 | 販売品・食材・購入場所・購入日を入力して単件POST、食材を単件PATCH、行追加して一括upsert。再読込後の表示も照合 |
+| 広報 | 新規の画像をブラウザで選びPOST、画像差替えPATCH。別試験で既存画像を保持した文章・announceのPATCH、DBと再読込後の表示を照合 |
+| 電力 | 新規PUT、使用しないへのPUT、未登録行と申請行の状態を照合し、再読込後にはいへ戻して再申請 |
+| 火気 | 新規PUT、再読込後のカード表示、一覧からの削除PUT、使用しないへの切替による未登録行の作成 |
+
+広報では外部Imgurと画像表示の取得だけを代替する。ファイル選択、ブラウザでの画像読取・正方形判定、その結果のURL・ファイル名をRailsに保存するところは実行する。実Imgurへのアップロードを保証する試験ではない。`NEXT_PUBLIC_IMGUR_CLIENT_ID=fetcher-e2e-mock-client` はこの代替サービス用の明示的な試験値であり、実サービスの認証情報ではない。
+
+各試験は専用の `fetcher-browser-...@example.test` ユーザーと所有団体を作る。ローカルの受付設定を一時的に有効にし、終了時に戻す。既存seedユーザーの団体は操作しない。終了時にはブラウザを閉じ、専用団体の未登録行、団体と関連行、専用ユーザーを削除する。共有の受付設定を変更するので、同じDBで別の試験や手動操作を同時実行しない。
+
+```sh
+# リポジトリルート。既存Composeを使い、本番・stageには接続しない。
+docker compose exec -T \
+  -e PLAYWRIGHT_API_BASE_URL=http://api:3000 \
+  -e NEXT_PUBLIC_IMGUR_CLIENT_ID=fetcher-e2e-mock-client \
+  user pnpm exec playwright test e2e/fetcher-real-paths.spec.ts --workers=1
+
+# 既存E2Eも含めた全件
+docker compose exec -T \
+  -e PLAYWRIGHT_API_BASE_URL=http://api:3000 \
+  -e NEXT_PUBLIC_IMGUR_CLIENT_ID=fetcher-e2e-mock-client \
+  user pnpm exec playwright test --workers=1
+
+# 同じブラウザ試験を固定baseの旧実装でも実行する
+python3 user/tests/fetcher/compare-base.py --real-paths
+```
+
+`compare-base.py --real-paths` は既存の選択Vitestに加え、この実ブラウザ試験を実行する。通常終了・例外時に現在の `user/src` を復元する。同時に型チェックや別の試験を実行しないこと。旧実装でも正常フロー13件が通り、団体の再読込表示とオプション取得の2件が同じ expected failure になることを確認した。
+
+追補の実E2Eは新旧とも正常フロー13件が成功し、既存不具合2件は expected failure として再現した。最終の全件実行（上記コマンド）は32件完了、内訳は通常成功30件と既存不具合のexpected failure 2件。Vitestは通常成功116件とexpected failure 3件、lint・型チェックも成功。expected failureは互換・正常動作が成功した件数に含めない。
+
+既存の `resubmission-real-flow.spec.ts` も既定では専用ユーザーを作成・削除するように変更した。共有seedユーザーで全体試験中に認証とcleanupが401になったため、共有アカウントの端末・セッション状態に依存する準備を除いた。`PLAYWRIGHT_E2E_EMAIL` を明示した場合のみ、そのローカル試験アカウントを使って従来の復元処理を行う。認証401の内部原因までは断定していない。
+
+初期試行で残った専用ユーザー143・団体35は未登録行を含め削除済み。共有seedで失敗した試行の団体1は、08:15の成功した復元リクエストの記録を根拠に、電力1を `nutfes-sample / 0W / nutfes / nutfes / https://nutfes.net` へ戻し、その試行で作った火気18を削除、電力・火気のstatusを元のunapprovedへ戻した。既存DB全体を初期化していない。最終実行後、今回の専用ユーザー・所有団体の残数が0であること、seed電力・火気・statusと受付設定が元に戻っていることもDBで確認した。
+
+Playwrightレポートにはブラウザから送った実API mutationのメソッド・パス・HTTPステータスを `real-api-writes` として添付する。終了直前のHTMLと、失敗時の画面も添付する。認証トークンやパスワードはこの通信記録に含めない。
+
+### 到達できない経路と残る問題
+
+- 団体のPOST/PATCHとDB保存は成功する一方、再読込後に保存済みの団体名が表示されず、空の編集フォームになる。望ましい表示のassertionを expected failure として残す。
+- ステージオプションはDBの個別GETには保存値があるが、group指定GETがnilを返す。画面上で編集を開いても既存値がなく、正しいPATCH経路に到達できない。これも望ましい取得結果のassertionを expected failure として残し、更新経路を実E2Eで成功したとは扱わない。
+- 販売品の「作成直後に同じ画面で編集」は入力行が空になる現象を観測した。保存済みの行を再読込してから行を外す試験とは分ける。この即時編集の現象の分類・修正は未完了。
+- 物品の登録後は申請行の保存に続いて申請ステータスの更新がある。実E2Eではその再取得応答を待ってから次の編集を始める。「保存HTTPが返った直後に次を押せる」ことまでは保証しない。
+- 副代表の既存データを削除後、同一画面で再登録すると古いIDへPATCHする既存問題は残る。新しい申請再開試験は副代表が存在しない一人参加状態からの経路であり、その既存問題を修正・解消した証拠ではない。
+- すべての入力、権限、失敗順序、連打の組合せを実Rails付きブラウザで総当たりしたものではない。HTTP異常・通信異常・並列応答・ガードの詳しい試験は従来のVitestとモックブラウザ試験を併用する。
+
+以下は最初の引継ぎ時点の記録であり、実DB E2Eを既存4件に限っていた時点の結果。
+
 ## 2026-12-18 の引継ぎ結果
 
 PR #2268 の `5247278e538ed2d1acf0ed91cb6b1d486084ce98` に、最新の `gm3/develop` (`b5a31ef26c03d5bc47aff10632e4ceac0d8628f8`) を取り込んで確認した。
@@ -36,7 +98,7 @@ docker compose exec -T user pnpm run type-check
 docker compose exec -T user pnpm run lint
 
 # 実API 4件とモックAPI 13件を一緒に実行する
-docker compose exec -T -e PLAYWRIGHT_API_BASE_URL=http://api:3000 user pnpm exec playwright test --workers=1
+docker compose exec -T -e PLAYWRIGHT_API_BASE_URL=http://api:3000 -e NEXT_PUBLIC_IMGUR_CLIENT_ID=fetcher-e2e-mock-client user pnpm exec playwright test --workers=1
 
 # 実API 4件だけを再実行する
 docker compose exec -T -e PLAYWRIGHT_API_BASE_URL=http://api:3000 user pnpm exec playwright test e2e/cooking-process-order.spec.ts e2e/resubmission-status.spec.ts e2e/resubmission-real-flow.spec.ts --workers=1

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """既存Composeで旧user/srcと追加テストを照合する。終了時に必ず元のsourceへ戻す。
 
-リポジトリルートで python3 user/tests/fetcher/compare-base.py [--real-e2e]。
+リポジトリルートで python3 user/tests/fetcher/compare-base.py [--real-e2e | --real-paths]。
 比較対象はレビュー時の固定base。user/srcに未コミット変更があれば中止する。
 テストは現在のbranchのものを使う。新しいguardの単体試験は比較対象に含めない。
 同じcheckoutを使う他の作業・テストとは同時実行しないこと。
@@ -36,10 +36,13 @@ def main():
                    '既知の回帰|既存不具合|団体フォーム|ステージオプション|広報|既存副代表|HTTP失敗時']
         unit = subprocess.run(command, cwd=ROOT).returncode
         e2e = 0
-        if '--real-e2e' in sys.argv:
+        if '--real-e2e' in sys.argv or '--real-paths' in sys.argv:
             e2e = subprocess.run(['docker', 'compose', 'exec', '-T', '-e', 'PLAYWRIGHT_API_BASE_URL=http://api:3000',
-                'user', 'pnpm', 'exec', 'playwright', 'test', 'e2e/cooking-process-order.spec.ts',
-                'e2e/resubmission-status.spec.ts', 'e2e/resubmission-real-flow.spec.ts', '--workers=1'], cwd=ROOT).returncode
+                '-e', 'NEXT_PUBLIC_IMGUR_CLIENT_ID=fetcher-e2e-mock-client',
+                'user', 'pnpm', 'exec', 'playwright', 'test',
+                *(['e2e/fetcher-real-paths.spec.ts'] if '--real-paths' in sys.argv else
+                  ['e2e/cooking-process-order.spec.ts', 'e2e/resubmission-status.spec.ts', 'e2e/resubmission-real-flow.spec.ts']),
+                '--workers=1'], cwd=ROOT).returncode
         return unit or e2e
     finally:
         for path, content in originals.items():
