@@ -78,7 +78,7 @@ class Api::V1::UsersController < ApplicationController
 
   def edit_user_info
     @user = User.find(edit_user_info_params[:user_id])
-    @user_detail = @user.user_detail
+    @user_detail = @user.user_detail || @user.build_user_detail
     @user.name = edit_user_info_params[:name]
     @user.email = edit_user_info_params[:email]
     @user_detail.student_id = edit_user_info_params[:student_id]

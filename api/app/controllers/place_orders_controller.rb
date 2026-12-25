@@ -85,7 +85,7 @@ class PlaceOrdersController < ApplicationController
   end
 
   def admin_user?
-    [1, 2].include?(current_api_user&.role_id)
+    staff_or_above?
   end
 
   # Only allow a list of trusted parameters through.

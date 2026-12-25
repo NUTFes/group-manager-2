@@ -34,6 +34,11 @@ module OidcSessionAuthenticatable
 
   private
 
+  # 管理者向けAPIを使ってよいログイン方法か
+  def admin_login?
+    !Rails.configuration.x.admin_oidc[:enabled] || oidc_session_request?
+  end
+
   # Cookieがあれば、同時にトークンのヘッダーが来てもCookieだけで判断する。
   # 無効化されたアカウントが、残っていたヘッダーで通らないようにするため
   def oidc_session_request?

@@ -137,7 +137,7 @@ export default {
       },
     });
     this.user = CurrentUser.data.data.user;
-    this.userDetail = CurrentUser.data.data.user_detail;
+    this.userDetail = CurrentUser.data.data.user_detail || {};
   },
   methods: {
     openEditModal() {
@@ -165,13 +165,17 @@ export default {
         email: this.email,
       };
       this.$axios.post(userUrl, params).then(() => {
-        localStorage.setItem("uid", this.email);
-        setAuthTokenCookie("uid", this.email);
+        if (!this.$config.keycloakLogin) {
+          localStorage.setItem("uid", this.email);
+          setAuthTokenCookie("uid", this.email);
+        }
         this.closeEditModal()
       });
     },
     logout() {
       this.$auth.logout();
+      if (this.$config.keycloakLogin) return;
+
       localStorage.removeItem("access-token");
       localStorage.removeItem("client");
       localStorage.removeItem("uid");

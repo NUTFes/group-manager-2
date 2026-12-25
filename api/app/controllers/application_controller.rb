@@ -69,10 +69,16 @@ class ApplicationController < ActionController::API
 
   def require_admin!
     # TODO: 管理者向けAPIは別issueでロールごとの制限機能を追加し、実装後にこの暫定判定を削除する。
-    return if [1, 2].include?(current_api_user&.role_id)
+    return if staff_or_above?
 
     render json: fmt({ code: 403, message: 'Forbidden' }, []),
            status: :forbidden
+  end
+
+  # staff（role_id 2）以上か。共通認証ログインが有効なときは、共通認証で入った人だけを認める
+  # （ユーザー画面のパスワードログインでは、managerでも管理者向けAPIを使えない）
+  def staff_or_above?
+    [1, 2].include?(current_api_user&.role_id) && admin_login?
   end
 
   def current_api_user_group(group_id)

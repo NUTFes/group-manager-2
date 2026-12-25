@@ -76,7 +76,7 @@ class Api::V1::OrderStatusCheckCommentMailsController < ApplicationController
   end
 
   def require_mail_delivery_role!
-    return if [1, 2].include?(current_api_user&.role_id)
+    return if staff_or_above?
 
     render json: fmt({ code: 403, message: 'Forbidden' }, []),
            status: :forbidden

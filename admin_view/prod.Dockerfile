@@ -37,6 +37,7 @@ COPY --from=builder /app/package-lock.json ./package-lock.json
 COPY --from=builder /app/store ./store
 COPY --from=builder /app/static ./static
 COPY --from=builder /app/assets ./assets
+COPY --from=builder /app/schemes ./schemes
 # Set environment variables
 ENV NODE_ENV=production
 

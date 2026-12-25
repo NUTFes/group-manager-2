@@ -6,7 +6,13 @@
       <div><img :src="image_src" alt="Group Manager" class="logo-image" /></div>
     </div>
     <br />
-    <div class="login">
+    <div v-if="$config.keycloakLogin" class="login">
+      <p v-if="authError" class="login-error" role="alert">{{ authError }}</p>
+      <button @click="$auth.login()" class="bn632-hover bn27">
+        ログイン
+      </button>
+    </div>
+    <div v-else class="login">
       <input v-model="email" type="text" placeholder="email" /><br />
       <input v-model="password" type="password" placeholder="password" /><br />
       <button @click="loginWithAuthModule" class="bn632-hover bn27">
@@ -18,6 +24,17 @@
 
 <script>
 import { mapActions } from "vuex";
+// APIのログイン処理（/auth/admin/*）が、失敗したときに付けて戻す
+const AUTH_ERRORS = {
+  refused:
+    "ログインできませんでした。実行委員のアカウントで、もう一度お試しください。",
+  expired: "時間が経ちすぎたため、もう一度ログインしてください。",
+  account_conflict:
+    "このアカウントはGroup Managerのユーザーと紐付けられませんでした。管理者に連絡してください。",
+  unavailable:
+    "認証サービスに接続できませんでした。しばらくしてからもう一度お試しください。",
+};
+
 export default {
   data() {
     return {
@@ -42,6 +59,9 @@ export default {
     };
   },
   computed: {
+    authError() {
+      return AUTH_ERRORS[this.$route.query.auth_error] || "";
+    },
     form() {
       return {
         email: null,
@@ -176,6 +196,11 @@ body {
   width: 350px;
   padding: 10px;
   z-index: 2;
+}
+
+.login-error {
+  color: #fff;
+  line-height: 1.8;
 }
 
 .login input[type="text"] {

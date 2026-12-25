@@ -12,6 +12,7 @@ const initialUserPageSetting = {
 };
 let userPageSetting = { ...initialUserPageSetting };
 let nextSettingUpdateStatus = null;
+let currentUser = { status: 200, role_id: 1 };
 let comments = [];
 let nextCommentId = 1;
 
@@ -91,6 +92,14 @@ http
       nextCommentId = 1;
       userPageSetting = { ...initialUserPageSetting };
       nextSettingUpdateStatus = null;
+      currentUser = { status: 200, role_id: 1 };
+      sendJson(response, 200, { ok: true });
+      return;
+    }
+
+    // ログイン中のユーザーのロールと、問い合わせの応答コードを差し替える
+    if (url.pathname === "/_e2e/current-user" && request.method === "POST") {
+      currentUser = { ...currentUser, ...(await readBody(request)) };
       sendJson(response, 200, { ok: true });
       return;
     }
@@ -125,10 +134,22 @@ http
       return;
     }
 
+    // 共通認証のログイン。Keycloakを通ったことにして、戻り先へ戻す
+    if (url.pathname === "/auth/admin/login") {
+      requests.push({ method: "GET", path: url.pathname + url.search });
+      currentUser.status = 200;
+      response.writeHead(302, {
+        Location: url.searchParams.get("return_to") || "/dashboard",
+      });
+      response.end();
+      return;
+    }
+
     if (url.pathname === "/api/v1/users/show") {
-      sendJson(response, 200, {
-        status: { code: 200, message: "Success" },
-        data: { id: 1, role_id: 1 },
+      const { status, role_id } = currentUser;
+      sendJson(response, status, {
+        status: { code: status, message: status === 200 ? "Success" : "Error" },
+        data: status === 200 ? { id: 1, role_id } : [],
       });
       return;
     }
