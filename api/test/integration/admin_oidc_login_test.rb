@@ -146,7 +146,10 @@ class AdminOidcLoginTest < ActionDispatch::IntegrationTest
   test 'ログアウトするとKeycloakへ送り、GMのセッションも終わる' do
     create_user
     log_in!
-    post '/auth/admin/logout', headers: { 'Origin' => APP_URL }
+    discovery = @client.instance_variable_get(:@discovery)
+    stub_method(@client, :get_json, ->(_url) { discovery }) do
+      post '/auth/admin/logout', headers: { 'Origin' => APP_URL }
+    end
     assert_match %r{\Ahttps://kc\.example\.test/.*/logout\?}, response.location
     assert_equal 'logout', AppSession.last.end_reason
     get '/api/v1/current_user'
@@ -158,7 +161,8 @@ class AdminOidcLoginTest < ActionDispatch::IntegrationTest
     log_in!
     post '/auth/admin/logout', headers: { 'Origin' => 'https://other.example.test' }
     assert_response :forbidden
-    stub_method(@client, :end_session_url, ->(**) { raise OidcClient::Unavailable, 'down' }) do
+    # discoveryを取得済みでも、ログアウトのたびに届くか確かめる
+    stub_method(@client, :get_json, ->(_url) { raise OidcClient::Unavailable, 'down' }) do
       post '/auth/admin/logout', headers: { 'Origin' => APP_URL }
     end
     assert_redirected_to "#{APP_URL}/dashboard?auth_error=unavailable"
