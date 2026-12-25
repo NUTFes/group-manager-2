@@ -1,12 +1,22 @@
 <template>
   <v-app dark>
-    <h1 v-if="error.statusCode === 404">
+    <div v-if="error.notice">
+      <h1>{{ error.notice }}</h1>
+      <button
+        v-if="error.statusCode === 403"
+        type="button"
+        @click="$auth.logout()"
+      >
+        ログアウト
+      </button>
+    </div>
+    <h1 v-else-if="error.statusCode === 404">
       {{ pageNotFound }}
     </h1>
     <h1 v-else>
       {{ otherError }}
     </h1>
-    <NuxtLink to="/"> Home page </NuxtLink>
+    <NuxtLink v-if="!error.notice" to="/"> Home page </NuxtLink>
   </v-app>
 </template>
 

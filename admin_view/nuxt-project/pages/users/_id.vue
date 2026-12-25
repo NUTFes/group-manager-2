@@ -192,10 +192,18 @@ export default {
       this.routeId = routeId
       const url = "/api/v1/get_user_show_for_admin_view/" + routeId;
       const response = await this.$axios.$get(url);
-      this.user = response.data;
+      this.setUser(response.data);
       this.role = response.data.role.id,
       this.route = url;
 
+    },
+    // 詳細情報を登録していないユーザーでも、権限を編集できるように空で表示する
+    setUser(user) {
+      this.user = {
+        ...user,
+        user_detail: user.user_detail || {},
+        user_detail_info: user.user_detail_info || {},
+      };
     },
     openEditModal() {
       this.isOpenEditModal = false;
@@ -223,7 +231,7 @@ export default {
     async reload() {
       const url = "/api/v1/get_user_show_for_admin_view/" + this.routeId;
       const reUserRes = await this.$axios.$get(url);
-      this.user = reUserRes.data;
+      this.setUser(reUserRes.data);
     },
     async editRole() {
       const url = "/users/" + this.routeId + "?role_id=" + this.picked;

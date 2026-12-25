@@ -1,6 +1,6 @@
 # 管理画面の共通認証（Keycloak）ログイン
 
-管理画面（`admin_view`）に、NUTMEG 共通認証（Keycloak、realm `nutfes`）でログインするための API 側の仕組みと設定。
+管理画面（`admin_view`）に、NUTMEG 共通認証（Keycloak、realm `nutfes`）でログインするための仕組みと設定。
 ユーザー画面（`user`）は参加団体が使うため対象外で、`devise_token_auth` のログインのまま。
 
 ## 設定（api の環境変数）
@@ -14,7 +14,25 @@
 | `APP_URL` | **管理画面**の URL（API の URL ではない） |
 | `GM2_ADMIN_CLIENT_SECRET` | client `gm2-admin` のシークレット。リポジトリには書かない |
 
-有効なのに必要な値がないと、API は起動に失敗する。
+## 設定（admin_view の環境変数）
+
+| 名前 | 値 |
+|---|---|
+| `ADMIN_OIDC_LOGIN_ENABLED` | `true` のときだけ共通認証のログイン画面になる |
+| `APP_URL` | 管理画面の URL。api と同じ値にする |
+| `VUE_APP_API_URL` | Nuxt のサーバーから見た API の URL。中継先になる |
+
+どちらも、有効なのに必要な値がないと起動に失敗する。
+
+## 切り替え
+
+フラグは api と admin_view の**両方**にあり、必ず揃える。起動時に読むので、環境変数を変えて再起動すれば切り替わる
+（再ビルドは不要）。戻すときも同じ。
+
+有効にすると、管理画面はパスワードでは入れない。API も、パスワードログインのトークンには管理者向けの権限を認めない
+（manager・staff でも一般ユーザーと同じ扱い）。
+
+## Keycloak 側の設定
 
 Keycloak 側の client `gm2-admin`（confidential）には次を登録する。`APP_URL` へのアクセスは管理画面が API へ中継する。
 
@@ -30,6 +48,9 @@ API は `config.hosts` にない Host のリクエストを 403 で拒否する�
 - ブラウザが持つのは、暗号化した HttpOnly Cookie のセッション ID だけ。トークンは `app_sessions` に暗号化して置く
 - `authenticate_api_user!` と `current_api_user` は、この Cookie があれば共通認証のセッションで、なければ `devise_token_auth` で判断する
 - アクセストークンの期限（5 分）が近いリクエストで更新する
+- 管理画面のブラウザは API を直接呼ばない。Nuxt が `/gm-api/*`（接頭辞を外す）と `/auth/admin/*` を API へ中継し、
+  Cookie を管理画面のオリジンだけで扱う。SSR は `VUE_APP_API_URL` を直接呼び、届いた Cookie を引き継ぐ
+- 管理画面を使えるのは manager（role_id 1）と staff（role_id 2）だけ。それ以外の人には権限がない案内を出す
 
 | 状況 | API の応答 |
 |---|---|
@@ -39,6 +60,9 @@ API は `config.hosts` にない Host のリクエストを 403 で拒否する�
 
 ログインに失敗すると、管理画面へ `?auth_error=` を付けて戻す: `refused`（拒否された）、`expired`（時間切れ）、
 `account_conflict`（紐付けできない）、`unavailable`（Keycloak に届かない）。
+
+ログアウトは、先に Keycloak へ届くか確かめる。届かなければセッションを残し、`/dashboard?auth_error=unavailable` に
+戻してログアウトできなかったことを表示する。
 
 ## ユーザーとの紐付け
 

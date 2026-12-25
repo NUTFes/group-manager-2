@@ -54,7 +54,7 @@ class Api::V1::MessageTemplatesController < ApplicationController
 
   def require_admin!
     # TODO: 管理者向けAPIは別issueでロールごとの制限機能を追加し、実装後にこの暫定判定を削除する。
-    return if [1, 2].include?(current_api_user&.role_id)
+    return if staff_or_above?
 
     render json: fmt({ code: 403, message: 'Forbidden' }, []),
            status: :forbidden

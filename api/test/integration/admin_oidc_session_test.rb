@@ -65,10 +65,32 @@ class AdminOidcSessionTest < ActionDispatch::IntegrationTest
 
   test 'Cookieがなければ今までどおりヘッダーで通り、書き込みにOriginを求めない' do
     reset!
-    post '/api/v1/message_templates', params: {}, headers: @user.create_new_auth_token
+    post '/user_details', params: {}, headers: @user.create_new_auth_token
     assert_not_includes [401, 403, 503], response.status
     get '/api/v1/current_user'
     assert_response :unauthorized
+  end
+
+  test 'フラグが有効なら、managerでもパスワードログインでは管理者向けAPIを使えない' do
+    reset!
+    headers = @user.create_new_auth_token
+    get '/api/v1/message_templates', headers: headers
+    assert_response :forbidden
+    get '/api/v1/current_user', headers: headers
+    assert_response :ok
+    Rails.configuration.x.admin_oidc = Rails.configuration.x.admin_oidc.merge(enabled: false)
+    get '/api/v1/message_templates', headers: headers
+    assert_response :ok
+  end
+
+  test '詳細情報のないユーザーも、自分の情報を登録できる' do
+    assert_nil @user.user_detail
+    post '/api/v1/users/edit_user_info', headers: { 'Origin' => APP_URL }, params: {
+      user_id: @user.id, name: @user.name, email: @user.email, student_id: '12345678', tel: '09012345678',
+      grade_id: Grade.first.id, department_id: Department.first.id
+    }
+    assert_response :no_content
+    assert_equal '09012345678', @user.reload.user_detail.tel
   end
 
   test '別プロセスが先に更新していたら、拒否されてもセッションを続ける' do
