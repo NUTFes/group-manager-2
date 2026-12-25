@@ -66,10 +66,11 @@ class OidcClient
                                      code_challenge: code_challenge, code_challenge_method: 'S256')
   end
 
-  # Keycloakのログアウト画面のURL（RP-Initiated Logout 1.0）
+  # Keycloakのログアウト画面のURL（RP-Initiated Logout 1.0）。届かないときに気づけるよう、
+  # 覚えているdiscoveryは使わずに毎回問い合わせ、届かなければ Unavailable にする
   def end_session_url(id_token_hint:)
     query = { id_token_hint: id_token_hint, post_logout_redirect_uri: post_logout_redirect_uri, client_id: client_id }
-    "#{discovery.fetch('end_session_endpoint')}?#{query.to_query}"
+    "#{fetch_discovery.fetch('end_session_endpoint')}?#{query.to_query}"
   end
 
   def exchange_code(code:, code_verifier:)
@@ -182,13 +183,15 @@ class OidcClient
 
   def discovery
     @discovery || @discovery_lock.synchronize do
-      @discovery ||= begin
-        doc = get_json("#{internal(issuer)}/.well-known/openid-configuration")
-        raise Unavailable, "discovery issuer #{doc['issuer']} is not #{issuer}" unless doc['issuer'] == issuer
-
-        doc
-      end
+      @discovery ||= fetch_discovery
     end
+  end
+
+  def fetch_discovery
+    doc = get_json("#{internal(issuer)}/.well-known/openid-configuration")
+    raise Unavailable, "discovery issuer #{doc['issuer']} is not #{issuer}" unless doc['issuer'] == issuer
+
+    doc
   end
 
   def get_json(url)
