@@ -39,6 +39,13 @@ services:
       # 本番・stagingの値は settings リポジトリの .env で管理する。
       - RENTAL_API_TOKEN=${RENTAL_API_TOKEN:-local-dev-rental-token}
       - APP_ENV=development
+      # 管理画面の共通認証（Keycloak）ログイン。既定は無効。docs/admin_keycloak_login.md を参照
+      - ADMIN_OIDC_LOGIN_ENABLED=${ADMIN_OIDC_LOGIN_ENABLED:-false}
+      - KC_PUBLIC_URL=${KC_PUBLIC_URL:-http://localhost:8180}
+      - KC_INTERNAL_URL=${KC_INTERNAL_URL:-}
+      - KC_REALM=${KC_REALM:-nutfes}
+      - APP_URL=${APP_URL:-http://localhost:8000}
+      - GM2_ADMIN_CLIENT_SECRET=${GM2_ADMIN_CLIENT_SECRET:-}
     depends_on: [db]
 
   admin_view:

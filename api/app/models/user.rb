@@ -11,6 +11,13 @@ class User < ApplicationRecord
   has_one :user_detail, dependent: :destroy
   has_many :groups, dependent: :destroy
   has_many :memos, dependent: :destroy
+  has_many :app_sessions, dependent: :destroy
+
+  # 共通認証（Keycloak）のアカウントを、このユーザーに紐付けられないとき
+  class OidcLinkError < StandardError; end
+
+  # 共通認証で初めてログインした人に付けるロール（user）。管理者向けの権限はmanagerが付ける
+  OIDC_DEFAULT_ROLE_ID = 3
 
   # sub_repがない場合はnilが入ったsub_repみたいなのを返す
   NO_SUB_REP = {
@@ -24,6 +31,42 @@ class User < ApplicationRecord
     updated_at: nil,
     student_id: nil
   }.freeze
+
+  # 検証済みのIDトークンからユーザーを決める。キーは (iss, sub) の組で、メールアドレスは
+  # 初回に既存の行と紐付けるときだけ使う。名前とメールアドレスはGM側で編集できるため、
+  # 既存の行はログインのたびに上書きしない。
+  def self.from_id_token!(claims)
+    key = { oidc_issuer: claims.fetch('iss'), oidc_subject: claims.fetch('sub') }
+    find_by(key) || link_or_create_from_id_token!(key, claims)
+  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
+    # 同じ人の初回ログインが同時に来て、先に作られた場合はその行を使う
+    find_by(key) || raise
+  end
+
+  def self.link_or_create_from_id_token!(key, claims)
+    email = claims['email'].to_s.downcase
+    raise OidcLinkError, 'メールアドレスが確認済みではありません' unless email.present? && claims['email_verified'] == true
+
+    user = find_by(email: email)
+    unless user
+      return create!(key.merge(email: email, name: claims['name'].presence || email,
+                               password: SecureRandom.base58(32), role_id: OIDC_DEFAULT_ROLE_ID))
+    end
+
+    user.with_lock do
+      # 別のアカウントに紐付いた行は付け替えない（同時の初回ログインなら同じ組になる）
+      raise OidcLinkError, "user #{user.id} は別のアカウントに紐付いています" if user.oidc_subject.present? && user.slice(:oidc_issuer, :oidc_subject).symbolize_keys != key
+
+      user.update!(key)
+    end
+    user
+  end
+  private_class_method :link_or_create_from_id_token!
+
+  # 共通認証のIDは、ユーザーを返すAPIのレスポンスに含めない
+  def serializable_hash(options = nil)
+    super.except('oidc_issuer', 'oidc_subject')
+  end
 
   def self.with_sub_reps
     @record = Group.preload(:user, :sub_rep)

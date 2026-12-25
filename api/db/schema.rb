@@ -10,13 +10,31 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_11_06_000001) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_25_000003) do
   create_table "announcements", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
     t.integer "group_id"
     t.text "message"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "status"
+  end
+
+  create_table "app_sessions", id: :string, charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "screen", null: false
+    t.string "keycloak_sid"
+    t.text "id_token", null: false
+    t.text "access_token", null: false
+    t.text "refresh_token", null: false
+    t.datetime "access_token_expires_at", null: false
+    t.datetime "last_refreshed_at"
+    t.integer "refresh_count", default: 0, null: false
+    t.datetime "ended_at"
+    t.string "end_reason"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["screen", "keycloak_sid"], name: "index_app_sessions_on_screen_and_keycloak_sid"
+    t.index ["user_id"], name: "index_app_sessions_on_user_id"
   end
 
   create_table "assign_group_places", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
@@ -232,6 +250,15 @@ ActiveRecord::Schema[7.2].define(version: 2026_11_06_000001) do
     t.index ["rental_item_id"], name: "index_item_rental_logs_on_rental_item_id"
     t.index ["stocker_place_id"], name: "index_item_rental_logs_on_stocker_place_id"
     t.index ["uid"], name: "index_item_rental_logs_on_uid", unique: true
+  end
+
+  create_table "logout_tokens", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
+    t.string "jti", null: false
+    t.datetime "remember_until", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["jti"], name: "index_logout_tokens_on_jti", unique: true
+    t.index ["remember_until"], name: "index_logout_tokens_on_remember_until"
   end
 
   create_table "memos", charset: "utf8mb4", collation: "utf8mb4_0900_ai_ci", force: :cascade do |t|
@@ -534,8 +561,11 @@ ActiveRecord::Schema[7.2].define(version: 2026_11_06_000001) do
     t.text "tokens"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "oidc_issuer"
+    t.string "oidc_subject"
     t.index ["confirmation_token"], name: "index_users_on_confirmation_token", unique: true
     t.index ["email"], name: "index_users_on_email", unique: true
+    t.index ["oidc_issuer", "oidc_subject"], name: "index_users_on_oidc_issuer_and_oidc_subject", unique: true
     t.index ["reset_password_token"], name: "index_users_on_reset_password_token", unique: true
     t.index ["uid", "provider"], name: "index_users_on_uid_and_provider", unique: true
   end
@@ -549,6 +579,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_11_06_000001) do
     t.string "imgur_deletehash"
   end
 
+  add_foreign_key "app_sessions", "users"
   add_foreign_key "assign_group_places", "stocker_places"
   add_foreign_key "assign_rental_items", "stocker_places", column: "rental_place_id"
   add_foreign_key "cooking_process_orders", "food_products"
