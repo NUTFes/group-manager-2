@@ -3,6 +3,9 @@
     <Header v-if="main && print" />
     <Menu v-if="main && print" />
     <main>
+      <p v-if="logoutFailed" class="logout-error" role="alert">
+        認証サービスに接続できず、ログアウトできませんでした。しばらくしてからもう一度お試しください。
+      </p>
       <transition name="page">
         <nuxt />
       </transition>
@@ -28,6 +31,14 @@ export default {
     };
   },
   computed: {
+    // ログアウトできなかったとき、APIが auth_error を付けて管理画面に戻す（ログインの失敗は pages/index.vue）
+    logoutFailed() {
+      return (
+        this.$config.keycloakLogin &&
+        this.main &&
+        this.$route.query.auth_error === "unavailable"
+      );
+    },
     main() {
       return (
         this.$route.path !== "/" &&
@@ -103,6 +114,10 @@ export default {
 </script>
 
 <style lang="scss">
+.logout-error {
+  color: #b71c1c;
+  font-weight: bold;
+}
 .pad-bottom {
   padding-bottom: 150px;
 }

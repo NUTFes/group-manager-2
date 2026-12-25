@@ -61,6 +61,9 @@ API は `config.hosts` にない Host のリクエストを 403 で拒否する�
 ログインに失敗すると、管理画面へ `?auth_error=` を付けて戻す: `refused`（拒否された）、`expired`（時間切れ）、
 `account_conflict`（紐付けできない）、`unavailable`（Keycloak に届かない）。
 
+ログアウトは、先に Keycloak へ届くか確かめる。届かなければセッションを残し、`/dashboard?auth_error=unavailable` に
+戻してログアウトできなかったことを表示する。
+
 ## ユーザーとの紐付け
 
 1. `(iss, sub)` が一致する行があれば、その行を使う

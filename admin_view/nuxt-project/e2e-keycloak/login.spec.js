@@ -85,6 +85,19 @@ test.describe("共通認証（Keycloak）ログイン", () => {
     );
   });
 
+  test("ログアウトできなかったことを表示し、別のページに移ると消える", async ({
+    page,
+  }) => {
+    await page.goto("/message_templates?auth_error=unavailable");
+    const alert = page.getByRole("alert").filter({
+      hasText: "ログアウトできませんでした",
+    });
+    await expect(alert).toBeVisible();
+
+    await page.evaluate(() => window.$nuxt.$router.push("/message_templates"));
+    await expect(alert).toHaveCount(0);
+  });
+
   test("新規登録は開けない", async ({ page }) => {
     await setCurrentUser(page, { status: 401 });
     await page.goto("/signup");
