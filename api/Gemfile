@@ -29,6 +29,8 @@ gem 'rack-cors'
 
 gem 'devise'
 gem 'devise_token_auth'
+# 管理画面の共通認証（Keycloak）ログイン
+gem 'openid_connect', '~> 2.3'
 gem 'seed-fu'
 
 gem 'pdfkit'

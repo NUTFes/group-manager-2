@@ -4,6 +4,7 @@ require 'digest'
 
 class ApplicationController < ActionController::API
   include DeviseTokenAuth::Concerns::SetUserByToken
+  include OidcSessionAuthenticatable
 
   around_action :set_skip_slack_notification
 

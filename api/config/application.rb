@@ -33,6 +33,10 @@ module Myapp
     # Skip views, helpers and assets when generating a new resource.
     config.api_only = true
 
+    # 管理画面の共通認証ログインが、セッションIDを暗号化Cookieで持つために使う
+    # （api_only では外れている）。devise_token_auth の挙動には影響しない。
+    config.middleware.use ActionDispatch::Cookies
+
     # Default locale for PDF rendering and API responses.
     config.time_zone = 'Tokyo'
 

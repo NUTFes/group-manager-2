@@ -24,6 +24,9 @@ class ApiAuthenticationTest < ActionDispatch::IntegrationTest
   # devise_token_auth自身のcontroller（ログイン・新規登録など）
   AUTH_CONTROLLER_PREFIXES = %w[devise_token_auth/ api/auth/].freeze
 
+  # 管理画面の共通認証ログイン自身のcontroller（admin_oidc_*_test.rb で確かめる）
+  ADMIN_OIDC_CONTROLLER = 'auth'
+
   def self.authenticated_routes
     Rails.application.routes.routes.filter_map do |route|
       controller = route.defaults[:controller]
@@ -31,6 +34,7 @@ class ApiAuthenticationTest < ActionDispatch::IntegrationTest
       next if controller.blank? || action.blank?
       next if controller.start_with?('rails/', 'active_storage/', 'action_mailbox/', 'letter_opener_web')
       next if AUTH_CONTROLLER_PREFIXES.any? { |prefix| controller.start_with?(prefix) }
+      next if controller == ADMIN_OIDC_CONTROLLER
       next if RENTAL_BFF_CONTROLLERS.include?(controller)
       next if PUBLIC_ACTIONS.include?("#{controller}##{action}")
       # ルートだけ残っていてcontrollerやactionが存在しないものは対象外（#2251で整理する）

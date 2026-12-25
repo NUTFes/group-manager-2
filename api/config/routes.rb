@@ -3,6 +3,17 @@
 Rails.application.routes.draw do
   mount LetterOpenerWeb::Engine, at: '/letter_opener' if Rails.env.development?
 
+  # 管理画面の共通認証（Keycloak）ログイン。フラグが無効のときは404になる
+  constraints(->(_request) { Rails.configuration.x.admin_oidc[:enabled] }) do
+    scope 'auth/:screen', constraints: { screen: /admin/ } do
+      get 'login' => 'auth#login'
+      get 'callback' => 'auth#callback'
+      post 'logout' => 'auth#logout'
+      get 'logged_out' => 'auth#logged_out'
+      post 'backchannel_logout' => 'auth#backchannel_logout'
+    end
+  end
+
   # 識別番号割り当て
   get 'group_identification' => 'group_identification#index'
   post 'group_identification' => 'group_identification#create'
